@@ -3,6 +3,22 @@
     <channel>
         <title>Fanyi</title>
         <item>
+            <title>2.0</title>
+            <pubDate>Sun, 29 Nov 2026 09:14:37 +0800</pubDate>
+            <link>https://tianyaphoto.github.io/fanyi/</link>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>翻译神器 2.0</h3>
+<ul>
+  <li><b>第一次启动有三步引导</b>：给「辅助功能」权限 → 选模型（DeepSeek、Claude Code，或先只用系统翻译）→ 当场试一次改写。只对全新安装自动出现；老用户可以在菜单「更多 → 使用引导…」里打开。</li>
+  <li><b>菜单变短了</b>：最上面是「改写当前输入框」「改写剪贴板内容」「撤回上次改写」，然后是翻译。生词本、今日复习、查词历史、场景与资料库、剪贴板历史、截图识别文字、诊断日志都收进了「更多」，功能一个没少。</li>
+  <li><b>新安装时少开两样</b>：剪贴板历史和每日复习提醒对新用户默认关闭，设置里随时能开。已经在用的人不受影响，原来开着的还是开着。</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.0/Fanyi.zip" length="3265019" type="application/octet-stream" sparkle:edSignature="rUwv0M3iMscIMffV5T5eej/8sEsv4PHfZjAXAAlTWBb1Qtc4KSIZg40RQLH9wyZCTzeXdECnQDXCmGQIGpU+BA=="/>
+        </item>
+        <item>
             <title>1.9</title>
             <pubDate>Sat, 28 Nov 2026 09:21:18 +0800</pubDate>
             <link>https://tianyaphoto.github.io/fanyi/</link>
@@ -34,21 +50,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v1.8/Fanyi.zip" length="2884941" type="application/octet-stream" sparkle:edSignature="g1ZWTKTJQdGEIQxvK8R1DMxCpg3PZY7Y0XUYbqoK6HUFaUZBHMPJcDAUgegjlA71Q0hrXJrS1738TWvgPtopBA=="/>
-        </item>
-        <item>
-            <title>1.7</title>
-            <pubDate>Thu, 26 Nov 2026 19:43:33 +0800</pubDate>
-            <link>https://tianyaphoto.github.io/fanyi/</link>
-            <sparkle:version>8</sparkle:version>
-            <sparkle:shortVersionString>1.7</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h3>翻译神器 1.7</h3>
-<ul>
-  <li><b>帮你记住单词</b>（设置 →「帮你记住单词」，默认关闭）：查外语单词时，在释义下面附上词根拆解、近义词和区别、反义词、常用搭配、易混词，再用你当时读的那句话做个记忆钩子，并提示第一次在哪遇到它。可以选「每次查单词」，或「同一个词查到第 3 次时」才给。收藏进生词本时一起保存。</li>
-  <li><b>鼠标划词更可靠</b>：在 Chrome 网页、Electron 应用里划词，即使系统没报告选中的文字，也会试着用「拷贝」读取，不再出现「⌥D 能翻、鼠标划词没反应」。</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v1.7/Fanyi.zip" length="2879630" type="application/octet-stream" sparkle:edSignature="AHTJHOVf0V1X7cEAUtOKSiDjSKl7bRd50z0x15T1IYvRVKF77o1XG8rLzAN6hm/3HRyOrVrzX+M0W2IKfZniAg=="/>
         </item>
     </channel>
 </rss>
