@@ -120,10 +120,6 @@ struct HistoryView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                TextField("搜索历史", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .padding(10)
-
                 if store.entries.isEmpty {
                     if Settings.historyEnabled {
                         EmptyState(title: "还没有查词记录",
@@ -132,7 +128,7 @@ struct HistoryView: View {
                     } else {
                         EmptyState(title: "查词历史已关闭",
                                    detail: "打开后，查过的词和重复查询的次数会记在这里，只保存在本机。",
-                                   actionTitle: "打开设置") { Windows.showSettings() }
+                                   actionTitle: "打开设置") { Windows.showSettings(tab: .learning) }
                     }
                 } else if filtered.isEmpty {
                     EmptyState(title: "没有符合条件的记录",
@@ -143,6 +139,9 @@ struct HistoryView: View {
                         row(entry)
                             .tag(entry.id)
                             .contextMenu { actions(for: entry) }
+                    }
+                    .onDeleteCommand {
+                        if let entry = store.entries.first(where: { $0.id == selection }) { delete(entry) }
                     }
                 }
 
@@ -180,6 +179,7 @@ struct HistoryView: View {
                 .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 640, minHeight: 400)
+        .searchable(text: $query, placement: .toolbar, prompt: "搜索历史")
         .confirmationDialog("清空全部查词历史？", isPresented: $confirmClear) {
             Button("清空", role: .destructive) {
                 store.clear()

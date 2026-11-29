@@ -32,8 +32,9 @@ private struct MenuContent: View {
 
     var body: some View {
         // 最常用的两件事放最上面：改写、翻译。其余收进「更多」。
-        Button("改写当前输入框" + suffix(.polishField)) { PolishCoordinator.shared.polishField() }
-        Button("改写剪贴板内容" + suffix(.polishClipboard)) { PolishCoordinator.shared.polishClipboard() }
+        // 快捷键交给系统画在右边（和别的 Mac 菜单一样）；换算不了的组合键才写进标题。
+        item("改写当前输入框", .polishField) { PolishCoordinator.shared.polishField() }
+        item("改写剪贴板内容", .polishClipboard) { PolishCoordinator.shared.polishClipboard() }
         if polish.isRunning {
             Button("取消改写") { polish.cancel() }
         }
@@ -41,13 +42,13 @@ private struct MenuContent: View {
             .disabled(!polish.canRevert || polish.isRunning)
         Divider()
         Text(shortcuts.display(for: .selection).map { "划词后点击小图标，或按 \($0) 翻译选中文字" } ?? "划词后点击小图标翻译选中文字")
-        Button("输入翻译" + suffix(.input)) { Coordinator.shared.showInput() }
-        Button("截图翻译" + suffix(.screenshot)) { Coordinator.shared.captureAndTranslate() }
+        item("输入翻译", .input) { Coordinator.shared.showInput() }
+        item("截图翻译", .screenshot) { Coordinator.shared.captureAndTranslate() }
         Divider()
         Menu("更多") {
-            Button("截图识别文字（只复制）" + suffix(.ocrCopy)) { Coordinator.shared.captureAndCopyText() }
+            item("截图识别文字（只复制）", .ocrCopy) { Coordinator.shared.captureAndCopyText() }
             if ClipboardHistory.isEnabled {
-                Button("剪贴板历史" + suffix(.clipboardHistory)) { ClipboardPanelController.shared.show() }
+                item("剪贴板历史", .clipboardHistory) { ClipboardPanelController.shared.show() }
             }
             Divider()
             Button("生词本") { Windows.showVocabulary() }
@@ -69,12 +70,20 @@ private struct MenuContent: View {
             }
         }
         Button("设置…") { Windows.showSettings() }
+            .keyboardShortcut(",")
         Divider()
-        Button("退出") { NSApp.terminate(nil) }
+        Button("退出翻译神器") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
     }
 
-    private func suffix(_ action: HotKeyAction) -> String {
-        shortcuts.display(for: action).map { "（\($0)）" } ?? ""
+    /// 带全局快捷键的菜单项。
+    @ViewBuilder
+    private func item(_ title: String, _ action: HotKeyAction, perform: @escaping () -> Void) -> some View {
+        if let key = shortcuts.shortcuts[action].flatMap(\.menuShortcut) {
+            Button(title, action: perform).keyboardShortcut(key)
+        } else {
+            Button(title + (shortcuts.display(for: action).map { "（\($0)）" } ?? ""), action: perform)
+        }
     }
 }
 
@@ -87,25 +96,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Coordinator.shared.start()
         Updater.shared.start()
         if !FanyiApp.isDevRun, !Onboarding.showIfPending(), !Settings.provider.isConfigured {
-            Windows.showSettings()
+            Windows.showSettings(tab: .service)
         }
     }
 
-    /// 菜单栏 App 没有可见主菜单，但文本框的 ⌘C/⌘V/⌘A 依赖"编辑"菜单里的快捷键。
+    /// 菜单栏 App 没有可见的主菜单，但窗口里的标准快捷键（⌘W 关闭、⌘, 设置、⌘C/⌘V、⌘F 搜索）
+    /// 都要靠主菜单里的菜单项才生效，所以自己建一份。故意不放 ⌘Q：这是常驻后台的工具，
+    /// 在设置窗口里顺手按 ⌘Q 把它整个退掉，划词和快捷键就悄悄失灵了；退出走菜单栏图标里的「退出翻译神器」。
     private func ensureEditMenu() {
-        let hasEdit = NSApp.mainMenu?.items.contains { $0.submenu?.items.contains { $0.action == #selector(NSText.paste(_:)) } ?? false } ?? false
-        guard !hasEdit else { return }
-        let main = NSApp.mainMenu ?? NSMenu()
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        let item = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
-        item.submenu = edit
-        main.addItem(item)
+        let main = NSMenu()
+
+        let app = NSMenu(title: "翻译神器")
+        app.addItem(withTitle: "关于翻译神器", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle: "隐藏翻译神器", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+
+        let edit = NSMenu(title: "编辑")
+        edit.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "查找", action: #selector(focusSearch), keyEquivalent: "f").target = self
+
+        let window = NSMenu(title: "窗口")
+        window.addItem(withTitle: "关闭", action: #selector(closeWindow), keyEquivalent: "w").target = self
+        window.addItem(withTitle: "最小化", action: #selector(minimizeWindow), keyEquivalent: "m").target = self
+
+        for menu in [app, edit, window] {
+            let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            main.addItem(item)
+        }
         NSApp.mainMenu = main
+    }
+
+    @MainActor @objc private func openSettings() { Windows.showSettings() }
+
+    /// 平时就是当前窗口；没有当前窗口时（例如锁屏下的自测）取最前面的那个带标题的窗口。
+    @MainActor private var targetWindow: NSWindow? {
+        NSApp.keyWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.styleMask.contains(.titled) && !$0.title.isEmpty }
+    }
+    @MainActor @objc private func closeWindow() { targetWindow?.performClose(nil) }
+    @MainActor @objc private func minimizeWindow() {
+        if let window = targetWindow, window.styleMask.contains(.miniaturizable) { window.performMiniaturize(nil) }
+    }
+
+    /// ⌘F：跳到当前窗口工具栏里的搜索框（系统不会自动把焦点交给 SwiftUI 放进工具栏的搜索框）。
+    @MainActor @objc private func focusSearch() {
+        guard let window = targetWindow else { return }
+        if let search = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first {
+            search.beginSearchInteraction()
+        } else if let field = window.toolbar?.items.compactMap({ $0.view as? NSSearchField }).first {
+            window.makeFirstResponder(field)
+        }
     }
 }
 
@@ -168,11 +217,46 @@ enum Windows {
         }
     }
 
-    static func showSettings() {
-        show(id: "settings", title: "翻译神器设置", size: NSSize(width: 520, height: 700), resizable: true) {
-            SettingsView()
+    /// 设置窗口：顶部一排图标分页（和系统设置、Safari 设置一样），窗口标题跟着当前页，
+    /// 下次打开停在上次那页。传 tab 时直接翻到那页（例如还没配服务时打开「翻译服务」）。
+    static func showSettings(tab: SettingsTab? = nil) {
+        if windows["settings"] == nil {
+            let tabs = SettingsTabsController()
+            tabs.tabStyle = .toolbar
+            tabs.transitionOptions = [.allowUserInteraction]
+            for page in SettingsTab.allCases {
+                let host = NSHostingController(rootView: SettingsView(tab: page))
+                host.sizingOptions = .preferredContentSize
+                host.title = page.title
+                let item = NSTabViewItem(viewController: host)
+                item.label = page.title
+                item.identifier = page.rawValue
+                item.image = NSImage(systemSymbolName: page.symbol, accessibilityDescription: page.title)
+                tabs.addTabViewItem(item)
+            }
+            // 建窗口前先翻到要显示的那页，窗口一开始就是那页的大小
+            tabs.select(tab ?? SettingsTab(rawValue: UserDefaults.standard.string(forKey: SettingsTabsController.savedKey) ?? "") ?? .general)
+            let window = NSWindow(contentViewController: tabs)
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.toolbarStyle = .preference
+            window.isReleasedWhenClosed = false
+            windows["settings"] = window
+            window.center()
+            // 自测截图时不记位置，免得写进真实设置
+            if !FanyiApp.isDevRun {
+                window.setFrameAutosaveName("fanyi.settings")
+                window.setFrameUsingName("fanyi.settings")
+            }
         }
+        else if let tab, let tabs = windows["settings"]?.contentViewController as? SettingsTabsController {
+            tabs.select(tab)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        windows["settings"]?.makeKeyAndOrderFront(nil)
     }
+
+    /// 已经打开过的窗口（自测截图用）。
+    static func window(_ id: String) -> NSWindow? { windows[id] }
 
     private static func show<V: View>(id: String, title: String, size: NSSize, resizable: Bool, @ViewBuilder content: () -> V) {
         if windows[id] == nil {
@@ -181,12 +265,38 @@ enum Windows {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
             window.title = title
             window.isReleasedWhenClosed = false
-            window.contentViewController = NSHostingController(rootView: content())
+            let host = NSHostingController(rootView: content())
+            // 让 SwiftUI 的 .toolbar / .searchable 放进这个窗口的工具栏
+            host.sceneBridgingOptions = [.toolbars]
+            window.contentViewController = host
             window.setContentSize(size)
+            // 记住大小和位置；第一次打开放屏幕中间
             window.center()
+            if !FanyiApp.isDevRun {
+                window.setFrameAutosaveName("fanyi.\(id)")
+                window.setFrameUsingName("fanyi.\(id)")
+            }
             windows[id] = window
         }
         NSApp.activate(ignoringOtherApps: true)
         windows[id]?.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// 设置窗口的分页控制器：记住最后看的那页。
+final class SettingsTabsController: NSTabViewController {
+    static let savedKey = "settings.tab"
+
+    func select(_ tab: SettingsTab) {
+        if let index = tabViewItems.firstIndex(where: { $0.identifier as? String == tab.rawValue }) {
+            selectedTabViewItemIndex = index
+        }
+    }
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        if let id = tabViewItem?.identifier as? String, !FanyiApp.isDevRun {
+            UserDefaults.standard.set(id, forKey: Self.savedKey)
+        }
     }
 }

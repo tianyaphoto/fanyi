@@ -161,17 +161,6 @@ struct VocabularyView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                VStack(spacing: Theme.gapS) {
-                    TextField("搜索生词、释义或原句", text: $query)
-                        .textFieldStyle(.roundedBorder)
-                    Picker("", selection: $filter) {
-                        ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                .padding(10)
-
                 if store.entries.isEmpty {
                     EmptyState(title: "生词本还是空的",
                                detail: "翻译时点一下星标，这个词会连同它所在的原句一起收进来，方便回头复习。",
@@ -188,6 +177,10 @@ struct VocabularyView: View {
                         row(entry)
                             .tag(entry.id)
                             .contextMenu { actions(for: entry) }
+                    }
+                    // 选中一条按 Delete 键删除（删了下面会出撤销条）
+                    .onDeleteCommand {
+                        if let entry = store.entries.first(where: { $0.id == selection }) { delete(entry) }
                     }
                 }
 
@@ -233,6 +226,18 @@ struct VocabularyView: View {
                 .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 640, minHeight: 400)
+        // 搜索框和筛选放在窗口工具栏里（Mac 的惯例），⌘F 跳到搜索框
+        .searchable(text: $query, placement: .toolbar, prompt: "搜索生词、释义或原句")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("筛选", selection: $filter) {
+                    ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .help("按掌握情况筛选")
+            }
+        }
         .onChange(of: selection) { editingContext = false }
     }
 

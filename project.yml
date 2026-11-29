@@ -18,6 +18,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: 翻译神器
+        # 界面是中文：日期（“3 天前”）、系统弹窗按钮、右键菜单、更新窗口都跟着用中文
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleLocalizations: [zh-Hans]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true

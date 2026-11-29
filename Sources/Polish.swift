@@ -504,7 +504,7 @@ final class PolishCoordinator {
             return
         }
         guard AXIsProcessTrusted() else {
-            fail("需要「辅助功能」权限才能自动全选和粘贴，请在 设置 → 权限 中授权", toast: true)
+            fail("需要「辅助功能」权限才能自动全选和粘贴，请在 设置 → 通用 → 权限 中授权", toast: true)
             return
         }
         // 先记下原应用和窗口，再做别的事，避免后面的提示框改变输入目标

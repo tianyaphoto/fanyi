@@ -62,10 +62,10 @@ enum DemoMode {
         }
         // FANYI_DEMO_SETTINGS=1：截设置窗口（滚到一键改写那一节）
         if ProcessInfo.processInfo.environment["FANYI_DEMO_SETTINGS"] != nil {
-            Windows.showSettings()
+            Windows.showSettings(tab: .polish)
             Task {
                 try? await Task.sleep(for: .milliseconds(1200))
-                if let window = NSApp.windows.first(where: { $0.title == "翻译神器设置" }), let view = window.contentView {
+                if let window = Windows.window("settings"), let view = window.contentView {
                     window.setContentSize(NSSize(width: 520, height: 1900))
                     try? await Task.sleep(for: .milliseconds(600))
                     // 从顶部截（窗口会记住上次的滚动位置）
@@ -473,6 +473,80 @@ enum SelfTest {
                    let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: dataDirectory.appendingPathComponent("onboarding-\(step).png"))
+                } else { ok = false }
+            case "keys":
+                // 窗口里的标准按键：⌘F 到搜索框、↓ 选中一条、Delete 删除、⌘W 关窗口、⌘, 开设置。
+                // 必须给 FANYI_DATA_DIR（会删掉临时生词本里的一条）。
+                guard env["FANYI_DATA_DIR"] != nil else { print("必须给 FANYI_DATA_DIR"); ok = false; break }
+                @MainActor func press(_ code: Int, _ chars: String, _ flags: NSEvent.ModifierFlags = [], in window: NSWindow) async {
+                    for type in [NSEvent.EventType.keyDown, .keyUp] {
+                        if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil, characters: chars,
+                                                        charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(code)) {
+                            NSApp.sendEvent(event)
+                        }
+                    }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                func check(_ condition: Bool, _ what: String) { print("\(condition ? "✓" : "✗") \(what)"); if !condition { ok = false } }
+                // 菜单栏菜单里显示的快捷键（系统画在右边）
+                for action in HotKeyAction.allCases {
+                    let shortcut = action.defaultShortcut, menu = shortcut.menuShortcut
+                    print("  \(action.title) \(shortcut.display) → 菜单：\(menu.map { "\($0.modifiers) + \($0.key.character)" } ?? "（写进标题）")")
+                }
+                print("  ⌥F5 → \(Shortcut(keyCode: kVK_F5, modifiers: optionKey, display: "⌥F5").menuShortcut == nil ? "写进标题" : "菜单")")
+                Windows.showVocabulary()
+                try? await Task.sleep(for: .milliseconds(1200))
+                guard let window = Windows.window("vocabulary") else { ok = false; break }
+                window.makeKeyAndOrderFront(nil)
+                let before = VocabularyStore.shared.entries.count
+                print("窗口是否为当前窗口：\(window.isKeyWindow)，App 是否在前台：\(NSApp.isActive)；工具栏项：\(window.toolbar?.items.map { String(describing: type(of: $0)) } ?? [])")
+                await press(kVK_ANSI_F, "f", .command, in: window)
+                check(window.firstResponder is NSText && (window.firstResponder as? NSText)?.delegate is NSSearchField,
+                      "⌘F 后焦点在搜索框（实际：\(String(describing: window.firstResponder.map { type(of: $0) })))")
+                // 把焦点交给列表，再按 ↓ 选中第一条、按 Delete 删除
+                func tables(_ v: NSView) -> [NSTableView] { (v as? NSTableView).map { [$0] } ?? v.subviews.flatMap(tables) }
+                if let table = window.contentView.flatMap({ tables($0).first }) { window.makeFirstResponder(table) }
+                await press(kVK_DownArrow, String(UnicodeScalar(NSDownArrowFunctionKey)!), .function, in: window)
+                await press(kVK_Delete, "\u{7f}", in: window)
+                check(VocabularyStore.shared.entries.count == before - 1, "Delete 删掉一条：\(before) → \(VocabularyStore.shared.entries.count)")
+                await press(kVK_ANSI_W, "w", .command, in: window)
+                check(!window.isVisible, "⌘W 关掉窗口")
+                Windows.showHistory()
+                try? await Task.sleep(for: .milliseconds(800))
+                if let history = Windows.window("history") {
+                    await press(kVK_ANSI_Comma, ",", .command, in: history)
+                    check(Windows.window("settings")?.isVisible == true, "⌘, 打开设置")
+                }
+            case "windowshot":
+                // 截任意窗口：FANYI_WINDOW=settings|vocabulary|history|library|review|diagnostics|onboarding，
+                // FANYI_APPEARANCE=dark|light，写到 FANYI_DATA_DIR 的 window-<名字>-<外观>.png
+                let which = env["FANYI_WINDOW"] ?? "settings"
+                let look = env["FANYI_APPEARANCE"] ?? "light"
+                NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+                switch which {
+                case "vocabulary": Windows.showVocabulary()
+                case "history": Windows.showHistory()
+                case "library": Windows.showLibrary()
+                case "review": Windows.showReview()
+                case "diagnostics": Windows.showDiagnostics()
+                case "onboarding": Windows.showOnboarding(step: Int(env["FANYI_ONBOARDING_STEP"] ?? "1") ?? 1)
+                default:
+                    let page = env["FANYI_SETTINGS_TAB"].flatMap(SettingsTab.init(rawValue:)) ?? .general
+                    // FANYI_SETTINGS_SWITCH=1：先开「通用」再切过去，看切页后的样子
+                    if env["FANYI_SETTINGS_SWITCH"] != nil {
+                        Windows.showSettings(tab: .general)
+                        try? await Task.sleep(for: .milliseconds(800))
+                    }
+                    Windows.showSettings(tab: page)
+                }
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window = Windows.window(which),
+                   let frameView = window.contentView?.superview,
+                   let rep = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) {
+                    frameView.cacheDisplay(in: frameView.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?
+                        .write(to: dataDirectory.appendingPathComponent("window-\(which)\(which == "settings" ? "-" + (env["FANYI_SETTINGS_TAB"] ?? "general") : "")-\(look).png"))
                 } else { ok = false }
             default:
                 print("没有这个自测：\(name)")

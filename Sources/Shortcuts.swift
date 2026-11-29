@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import SwiftUI
 
 struct Shortcut: Codable, Equatable {
     var keyCode: Int
@@ -139,5 +140,26 @@ final class ShortcutCenter {
         if let name = special[Int(event.keyCode)] { return name }
         let chars = event.charactersIgnoringModifiers?.trimmingCharacters(in: .whitespaces) ?? ""
         return chars.isEmpty ? "?" : chars.uppercased()
+    }
+}
+
+extension Shortcut {
+    /// 换算成菜单项的快捷键，让系统把它画在菜单项右边。F 键这类菜单表示不了的返回 nil。
+    /// 只用于显示：真正响应按键的是 HotKeys 注册的全局快捷键（它先拿到按键）。
+    var menuShortcut: KeyboardShortcut? {
+        var flags: SwiftUI.EventModifiers = []
+        if modifiers & controlKey != 0 { flags.insert(.control) }
+        if modifiers & optionKey != 0 { flags.insert(.option) }
+        if modifiers & shiftKey != 0 { flags.insert(.shift) }
+        if modifiers & cmdKey != 0 { flags.insert(.command) }
+        let name = String(display.drop { "⌃⌥⇧⌘".contains($0) })
+        let named: [String: KeyEquivalent] = [
+            "Space": .space, "↩": .return, "⇥": .tab, "⌫": .delete, "⌦": .deleteForward,
+            "←": .leftArrow, "→": .rightArrow, "↑": .upArrow, "↓": .downArrow,
+            "↖": .home, "↘": .end, "⇞": .pageUp, "⇟": .pageDown,
+        ]
+        if let key = named[name] { return KeyboardShortcut(key, modifiers: flags) }
+        guard name.count == 1, let char = name.lowercased().first else { return nil }
+        return KeyboardShortcut(KeyEquivalent(char), modifiers: flags)
     }
 }

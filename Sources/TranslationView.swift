@@ -623,7 +623,7 @@ struct TranslationView: View {
                 }
             }
             Divider()
-            Button("设置默认语言…") { Windows.showSettings() }
+            Button("设置默认语言…") { Windows.showSettings(tab: .translate) }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "globe")
@@ -750,7 +750,7 @@ struct TranslationView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("系统翻译，在本机完成。想要语境释义、帮你记住和一键改写，可以配置大模型服务。")
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("去设置") { Windows.showSettings() }
+                        Button("去设置") { Windows.showSettings(tab: .service) }
                             .buttonStyle(.link)
                     }
                     .font(Theme.caption)
@@ -839,14 +839,14 @@ struct TranslationView: View {
                             .keyboardShortcut(.defaultAction)
                         Button("换成大模型服务…") {
                             onClose()
-                            Windows.showSettings()
+                            Windows.showSettings(tab: .service)
                         }
                     }
                     Button("重试") { model.retry() }
                     if model.needsAPIKey {
                         Button("打开设置") {
                             onClose()
-                            Windows.showSettings()
+                            Windows.showSettings(tab: .service)
                         }
                     }
                 }

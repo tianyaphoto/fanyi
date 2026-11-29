@@ -294,7 +294,7 @@ struct OnboardingView: View {
                         .foregroundStyle(Theme.danger)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("回到上一步检查 Key 或模型名，或者先点「开始使用」，以后在设置 → 一键改写里点「测试连接」。")
+                    Text("回到上一步检查 Key 或模型名，或者先点「开始使用」，以后在设置 → 翻译服务里点「测试连接」。")
                         .font(Theme.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
