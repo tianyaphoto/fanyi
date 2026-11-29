@@ -31,11 +31,7 @@ private struct MenuContent: View {
     private var dueToday: Int { VocabularyStore.shared.todayQueue().count }
 
     var body: some View {
-        Button("输入翻译" + suffix(.input)) { Coordinator.shared.showInput() }
-        Button("截图翻译" + suffix(.screenshot)) { Coordinator.shared.captureAndTranslate() }
-        Button("截图识别文字（只复制）" + suffix(.ocrCopy)) { Coordinator.shared.captureAndCopyText() }
-        Text(shortcuts.display(for: .selection).map { "划词后点击小图标，或按 \($0) 翻译选中文字" } ?? "划词后点击小图标翻译选中文字")
-        Divider()
+        // 最常用的两件事放最上面：改写、翻译。其余收进「更多」。
         Button("改写当前输入框" + suffix(.polishField)) { PolishCoordinator.shared.polishField() }
         Button("改写剪贴板内容" + suffix(.polishClipboard)) { PolishCoordinator.shared.polishClipboard() }
         if polish.isRunning {
@@ -43,23 +39,36 @@ private struct MenuContent: View {
         }
         Button("撤回上次改写") { polish.revert() }
             .disabled(!polish.canRevert || polish.isRunning)
-        Button("复制上次改写结果") { polish.copyLastResult() }
-            .disabled(polish.lastResult == nil)
-        Button("复制上次改写原文") { polish.copyLastOriginal() }
-            .disabled(polish.lastOriginal == nil)
-        Button("诊断日志…") { Windows.showDiagnostics() }
-        Button("剪贴板历史" + suffix(.clipboardHistory)) { ClipboardPanelController.shared.show() }
         Divider()
-        Button("生词本") { Windows.showVocabulary() }
-        Button(dueToday > 0 ? "今日复习（\(dueToday)）" : "今日复习与统计") { Windows.showReview() }
-        Text(LearningStats.menuLine)
-        Button("查词历史") { Windows.showHistory() }
-        Button("场景与资料库…") { Windows.showLibrary() }
-        Button("设置…") { Windows.showSettings() }
-        if Updater.shared.isAvailable {
-            Button("检查更新…") { Updater.shared.checkForUpdates() }
-                .disabled(!Updater.shared.canCheckForUpdates)
+        Text(shortcuts.display(for: .selection).map { "划词后点击小图标，或按 \($0) 翻译选中文字" } ?? "划词后点击小图标翻译选中文字")
+        Button("输入翻译" + suffix(.input)) { Coordinator.shared.showInput() }
+        Button("截图翻译" + suffix(.screenshot)) { Coordinator.shared.captureAndTranslate() }
+        Divider()
+        Menu("更多") {
+            Button("截图识别文字（只复制）" + suffix(.ocrCopy)) { Coordinator.shared.captureAndCopyText() }
+            if ClipboardHistory.isEnabled {
+                Button("剪贴板历史" + suffix(.clipboardHistory)) { ClipboardPanelController.shared.show() }
+            }
+            Divider()
+            Button("生词本") { Windows.showVocabulary() }
+            Button(dueToday > 0 ? "今日复习（\(dueToday)）" : "今日复习与统计") { Windows.showReview() }
+            Text(LearningStats.menuLine)
+            Button("查词历史") { Windows.showHistory() }
+            Button("场景与资料库…") { Windows.showLibrary() }
+            Divider()
+            Button("复制上次改写结果") { polish.copyLastResult() }
+                .disabled(polish.lastResult == nil)
+            Button("复制上次改写原文") { polish.copyLastOriginal() }
+                .disabled(polish.lastOriginal == nil)
+            Button("诊断日志…") { Windows.showDiagnostics() }
+            Divider()
+            Button("使用引导…") { Windows.showOnboarding() }
+            if Updater.shared.isAvailable {
+                Button("检查更新…") { Updater.shared.checkForUpdates() }
+                    .disabled(!Updater.shared.canCheckForUpdates)
+            }
         }
+        Button("设置…") { Windows.showSettings() }
         Divider()
         Button("退出") { NSApp.terminate(nil) }
     }
@@ -71,12 +80,13 @@ private struct MenuContent: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Onboarding.prepare()
         Settings.registerDefaults()
         if !FanyiApp.isDevRun { APIKeyStore.migrateFromKeychain() }
         ensureEditMenu()
         Coordinator.shared.start()
         Updater.shared.start()
-        if !Settings.provider.isConfigured && !FanyiApp.isDevRun {
+        if !FanyiApp.isDevRun, !Onboarding.showIfPending(), !Settings.provider.isConfigured {
             Windows.showSettings()
         }
     }
@@ -146,6 +156,15 @@ enum Windows {
     static func showDiagnostics() {
         show(id: "diagnostics", title: "诊断日志", size: NSSize(width: 640, height: 460), resizable: true) {
             DiagnosticsView()
+        }
+    }
+
+    static func showOnboarding(step: Int = 1) {
+        // 每次打开都从头开始
+        windows["onboarding"]?.close()
+        windows["onboarding"] = nil
+        show(id: "onboarding", title: "欢迎使用翻译神器", size: NSSize(width: 520, height: 470), resizable: false) {
+            OnboardingView(step: step) { windows["onboarding"]?.close() }
         }
     }
 

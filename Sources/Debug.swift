@@ -372,6 +372,7 @@ enum ClipboardSelfTest {
 /// - `system`：用系统翻译翻 FANYI_SELFTEST_TEXT（多条用 `||` 隔开），打印译文。FANYI_SELFTEST_TO=ja 指定目标语言。
 /// - `ocr`：识别 FANYI_SELFTEST_IMAGE 里的文字并放进剪贴板（会改剪贴板），打印提示和剪贴板内容。
 /// - `review`：在 FANYI_DATA_DIR 的假生词本上跑一遍复习规则（必须给 FANYI_DATA_DIR，不碰真实数据）。
+/// - `onboarding`：截首次启动引导的第 FANYI_ONBOARDING_STEP 步，写到 FANYI_DATA_DIR 的 onboarding-<步>.png（不写任何设置）。
 /// - `reviewshot`：用 FANYI_DATA_DIR 里的生词本和历史截一张复习窗口，写到该目录的 review.png（step=reveal 文件存在时先翻开）。
 @MainActor
 enum SelfTest {
@@ -463,6 +464,16 @@ enum SelfTest {
                         try? rep.representation(using: .png, properties: [:])?.write(to: dataDirectory.appendingPathComponent("review.png"))
                     }
                 }
+            case "onboarding":
+                // 截引导窗口的某一步：FANYI_ONBOARDING_STEP=1|2|3，写到 FANYI_DATA_DIR 的 onboarding-<步>.png
+                let step = Int(env["FANYI_ONBOARDING_STEP"] ?? "1") ?? 1
+                Windows.showOnboarding(step: step)
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window = NSApp.windows.first(where: { $0.title == "欢迎使用翻译神器" }), let view = window.contentView,
+                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: dataDirectory.appendingPathComponent("onboarding-\(step).png"))
+                } else { ok = false }
             default:
                 print("没有这个自测：\(name)")
                 ok = false

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fanyi — macOS Translator</title>
+<title>Fanyi: one shortcut, natural English in place</title>
 <meta property="og:image" content="https://tianyaphoto.github.io/fanyi/assets/app-icon.png">
-<meta name="description" content="Fanyi: a lightweight macOS menu bar translator for Chinese, English and 14 more languages — select to translate, screenshot translation, one-key polish into natural English, translation scenes, glossary. Free and open source.">
+<meta name="description" content="For people who work in English as a second language: press one shortcut in any text field and your Chinese or rough English is replaced in place with natural English. Select text to translate when reading. Bring your own model. macOS, free and open source.">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/app-icon-256.png">
 <style>
@@ -23,6 +23,8 @@
   --warn-soft: #fff6e5;
   --warn-line: #f1d6a0;
   --shadow: 0 18px 50px rgba(20, 30, 60, .14);
+  --del: #c0392b;
+  --ins: #1a7f43;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -40,13 +42,15 @@
     --warn-soft: #2a2416;
     --warn-line: #5a4a24;
     --shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    --del: #ff8a7a;
+    --ins: #6fd28f;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #111214; --surface: #1a1b1e; --surface-2: #222429; --text: #f2f3f5; --muted: #a6abb6; --faint: #7c818c;
   --line: #2d3036; --accent: #5b8cff; --accent-text: #0d1220; --accent-soft: #1d2740; --warn-soft: #2a2416;
-  --warn-line: #5a4a24; --shadow: 0 18px 50px rgba(0, 0, 0, .5); color-scheme: dark;
+  --warn-line: #5a4a24; --shadow: 0 18px 50px rgba(0, 0, 0, .5); --del: #ff8a7a; --ins: #6fd28f; color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -120,6 +124,32 @@ td:first-child { font-weight: 600; white-space: nowrap; }
 
 footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--faint); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 
+/* 首屏演示：改写前 → 按快捷键 → 改写后（纯 CSS 循环，示意） */
+.demo { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; min-width: 0; }
+.demo-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: 13px; }
+.demo-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: block; }
+.demo-body { padding: 18px; display: grid; gap: 14px; }
+.demo-field { position: relative; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 12px 14px; min-height: 104px; font-size: 15px; line-height: 1.6; }
+.demo-field span { display: block; }
+.demo-field .after { position: absolute; inset: 12px 14px; opacity: 0; animation: demo-after 9s infinite; }
+.demo-field .before { animation: demo-before 9s infinite; }
+.demo-keys { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.demo-keys .kbd { font-size: 14px; padding: 3px 9px; animation: demo-key 9s infinite; }
+.demo-diff { border-radius: 10px; background: var(--surface-2); padding: 10px 14px; font-size: 14px; line-height: 1.7; opacity: 0; animation: demo-after 9s infinite; }
+.demo-diff del { color: var(--del); text-decoration: line-through; }
+.demo-diff ins { color: var(--ins); text-decoration: none; }
+.demo-diff small { display: block; color: var(--faint); margin-top: 6px; }
+.demo-note { color: var(--faint); font-size: 12px; margin: 10px 0 0; text-align: right; }
+@keyframes demo-before { 0%, 34% { opacity: 1; } 40%, 94% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes demo-after { 0%, 36% { opacity: 0; } 42%, 94% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes demo-key { 0%, 24% { background: var(--surface-2); color: var(--text); } 28%, 36% { background: var(--accent); color: var(--accent-text); } 42%, 100% { background: var(--surface-2); color: var(--text); } }
+@media (prefers-reduced-motion: reduce) {
+  .demo-field .before, .demo-field .after, .demo-diff, .demo-keys .kbd { animation: none; }
+  .demo-field .before { display: none; }
+  .demo-field .after { position: static; opacity: 1; }
+  .demo-diff { opacity: 1; }
+}
+
 @media (max-width: 860px) {
   .hero { grid-template-columns: 1fr; gap: 56px; padding-top: 16px; }
   .hero h1 { font-size: 34px; }
@@ -139,8 +169,8 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
   <header class="top">
     <a class="brand" href="en.html"><img class="logo" src="assets/favicon.png" width="30" height="30" alt="">Fanyi</a>
     <nav>
-      <a href="#features" class="hide-s">Features</a>
       <a href="#polish" class="hide-s">One-key polish</a>
+      <a href="#features" class="hide-s">Translate</a>
       <a href="#scenes" class="hide-s">Scenes</a>
       <a href="#install">Install</a>
       <a href="./">中文</a>
@@ -151,8 +181,8 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
   <div class="hero">
     <div>
       <img class="hero-icon" src="assets/app-icon-256.png" width="96" height="96" alt="Fanyi icon">
-      <h1>Select it.<br>Understand it.</h1>
-      <p class="lead">Fanyi is a lightweight macOS menu bar translator for English ⇄ Chinese. Select text in any app, translate screenshots, and turn what you are typing into natural English with one shortcut — with translation rules that change with where you are: documents, code, chat or contracts.</p>
+      <h1>Press once.<br>Natural English, in place.</h1>
+      <p class="lead">For Chinese speakers who work in English every day. Write your message in any chat box, email or document — Chinese, English or a mix — press one shortcut and it is replaced in place with natural English. When reading, select text to translate. It uses the model you choose and follows your own glossary.</p>
       <div class="actions">
         <a class="btn btn-primary" href="https://github.com/tianyaphoto/fanyi/releases/latest/download/Fanyi.zip">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -162,30 +192,22 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
       </div>
       <div class="meta">Free and open source (MIT) · Notarised by Apple · macOS 14+ · Apple silicon and Intel · The app's interface is in Chinese · <a href="https://github.com/tianyaphoto/fanyi/releases">All releases</a></div>
     </div>
-    <div class="shot-stack">
-      <img class="shot" src="assets/popup-document.png" width="1160" height="720" alt="Translation popup: an English paragraph from Google Docs translated in the Document scene with 5 glossary terms">
-      <img class="shot small" src="assets/popup-word.png" width="840" height="600" alt="Word lookup: dictionary entry first, then an AI explanation in the context of the selected sentence">
+    <div>
+      <div class="demo" role="img" aria-label="Demo: a rough English message in a chat box is replaced in place with natural English after pressing ⌃⌥⌘T, with the changes highlighted">
+        <div class="demo-bar"><i></i><i></i><i></i><span>Chat, email, docs — any text field</span></div>
+        <div class="demo-body">
+          <div class="demo-field">
+            <span class="before">hi team, i want ask can someone help check this doc before tomorrow meeting? i am not sure the number in page 3 is right. thanks very much</span>
+            <span class="after">Hi team, could someone help check this doc before tomorrow's meeting? I'm not sure the number on page 3 is right. Thanks very much.</span>
+          </div>
+          <div class="demo-keys"><span class="kbd">⌃⌥⌘T</span><span>Press once. Replaced in place. Never sends for you.</span></div>
+          <div class="demo-diff">Hi team, <del>i want ask can</del> <ins>could</ins> someone help check this doc before <del>tomorrow</del> <ins>tomorrow's</ins> meeting? <del>i am</del> <ins>I'm</ins> not sure the number <del>in</del> <ins>on</ins> page 3 is right.<small>See what changed · Undo · More formal · Shorter · More casual</small></div>
+        </div>
+      </div>
+      <p class="demo-note">Illustrative animation; the rewrite is real DeepSeek output</p>
     </div>
   </div>
 </div>
-
-<section id="features">
-  <div class="wrap">
-    <h2>Features</h2>
-    <p class="sub">Lives in the menu bar and stays out of your way. Words get pronunciation, senses and examples; sentences and paragraphs get a fluent translation; Chinese ⇄ English by default, or any two of 16 languages.</p>
-    <div class="grid">
-      <div class="card"><h3>Select to translate</h3><p>Select text in any app, click the little icon next to the pointer, or press <span class="kbd">⌥D</span>. Works in Chrome, VS Code and Google Docs too.</p></div>
-      <div class="card"><h3>Screenshot translation</h3><p>Press <span class="kbd">⌥S</span> and drag a box; text is recognised on your Mac and translated. Optional vision mode for tables, formulas and handwriting.</p></div>
-      <div class="card"><h3>Input translation</h3><p>Press <span class="kbd">⌥A</span>, type, press Return — like Spotlight for translation.</p></div>
-      <div class="card"><h3>Translates, never answers</h3><p>A question or instruction is translated, not answered. Output is checked and retried once if it doesn't look like a translation.</p></div>
-      <div class="card"><h3>Words in context</h3><p>Looking up a word reads the sentence it came from and explains what it means right there, after the instant dictionary entry.</p></div>
-      <div class="card"><h3>Any two languages</h3><p>Chinese ⇄ English by default; pick any two of 16 languages instead — Vietnamese ⇄ English, English ⇄ Korean, Japanese ⇄ Chinese. Override the target per translation from the popup.</p></div>
-      <div class="card"><h3>One-key polish</h3><p>Press <span class="kbd">⌃⌥⌘T</span> in any text field: Chinese becomes English, English gets fixed — pasted back in place.</p></div>
-      <div class="card"><h3>Vocabulary book</h3><p>Save words with the sentence and document they came from; repeated lookups are flagged so you notice what to learn.</p></div>
-      <div class="card"><h3>Clipboard history</h3><p>Press <span class="kbd">⌃⌥⌘V</span> for the last 10 things you copied, searchable; click one to put it back on top and paste it into the current field.</p></div>
-    </div>
-  </div>
-</section>
 
 <section id="polish">
   <div class="wrap two">
@@ -193,6 +215,7 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
       <h2>One-key polish</h2>
       <p class="sub">Write your message in the chat box or document, press <span class="kbd">⌃⌥⌘T</span>: Chinese or mixed text becomes concise, natural work English; English gets its spelling and grammar fixed. The result replaces your text — Fanyi never presses Return for you.</p>
       <ul class="clean">
+        <li><b>See what changed, undo it</b>: a small panel next to the field marks what was removed and added; click Undo to restore your text, or pick More formal / Shorter / More casual to try another tone.</li>
         <li><b>Clipboard too</b>: copy some text and press <span class="kbd">⌃⇧⌘C</span>; the rewrite is pasted into whichever field is focused.</li>
         <li><b>Rewrites, never answers</b>: questions stay questions, requests stay requests.</li>
         <li><b>Keeps what matters</b>: links and code stay verbatim; British spelling by default (American optional); add your own instructions.</li>
@@ -215,6 +238,23 @@ today, what do u think
 # After ⌃⌥⌘T
 I think we should finalise the design
 today. What do you think?</code></pre>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Reading: select to translate</h2>
+    <p class="sub">Lives in the menu bar and stays out of your way. Words get pronunciation, senses and examples; sentences and paragraphs get a fluent translation; Chinese ⇄ English by default, or any two of 16 languages.</p>
+    <div class="grid">
+      <div class="card"><h3>Select to translate</h3><p>Select text in any app, click the little icon next to the pointer, or press <span class="kbd">⌥D</span>. Works in Chrome, VS Code and Google Docs too.</p></div>
+      <div class="card"><h3>Screenshot translation</h3><p>Press <span class="kbd">⌥S</span> and drag a box; text is recognised on your Mac and translated. Optional vision mode for tables, formulas and handwriting.</p></div>
+      <div class="card"><h3>Input translation</h3><p>Press <span class="kbd">⌥A</span>, type, press Return — like Spotlight for translation.</p></div>
+      <div class="card"><h3>Translates, never answers</h3><p>A question or instruction is translated, not answered. Output is checked and retried once if it doesn't look like a translation.</p></div>
+      <div class="card"><h3>Words in context</h3><p>Looking up a word reads the sentence it came from and explains what it means right there, after the instant dictionary entry.</p></div>
+      <div class="card"><h3>Any two languages</h3><p>Chinese ⇄ English by default; pick any two of 16 languages instead — Vietnamese ⇄ English, English ⇄ Korean, Japanese ⇄ Chinese. Override the target per translation from the popup.</p></div>
+      <div class="card"><h3>Vocabulary book</h3><p>Save words with the sentence and document they came from; repeated lookups are flagged so you notice what to learn.</p></div>
+      <div class="card"><h3>Clipboard history</h3><p>Press <span class="kbd">⌃⌥⌘V</span> for the last 10 things you copied, searchable; click one to put it back on top and paste it into the current field.</p></div>
     </div>
   </div>
 </section>

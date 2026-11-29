@@ -4,7 +4,9 @@
 
 [中文](README.md) · **English**
 
-A lightweight macOS menu bar translator. Select text in any app and get a translation; translate screenshots; rewrite what you are typing into natural English with one shortcut; keep a vocabulary book. Translation is done by an LLM of your choice: Claude API, AWS Bedrock, OpenAI, DeepSeek, Qwen, any OpenAI-compatible service, or the Claude Code CLI on your Mac (`claude -p`).
+**Press once. Natural English, in place.** For Chinese speakers who work in English every day: write your message in any chat box, email or document — Chinese, English or a mix — press `⌃⌥⌘T`, and it is replaced in place with natural English. You see what changed, and can undo or switch tone. When reading, select text in any app to translate it; screenshots work too.
+
+It uses the LLM you choose (DeepSeek, Claude API, AWS Bedrock, OpenAI, Qwen, any OpenAI-compatible service, or the Claude Code CLI on your Mac, `claude -p`), and your text only goes to that service. Add your own glossary and reference documents so it knows your company's terms. A three-step guide on first launch covers permission, model and a first rewrite.
 
 > **Language note:** the app's interface is in Chinese. By default it translates between **English and Simplified Chinese**; in settings you can pick any two of 16 languages instead (Vietnamese ⇄ English, English ⇄ Korean, Japanese ⇄ Chinese …). One-key polish always produces English.
 
