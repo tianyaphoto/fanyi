@@ -30,7 +30,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .screenshot: return Shortcut(keyCode: kVK_ANSI_S, modifiers: optionKey, display: "⌥S")
         case .input: return Shortcut(keyCode: kVK_ANSI_A, modifiers: optionKey, display: "⌥A")
         case .polishField: return Shortcut(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘T")
-        case .polishClipboard: return Shortcut(keyCode: kVK_ANSI_C, modifiers: controlKey | shiftKey | cmdKey, display: "⌃⇧⌘C")
+        case .polishClipboard: return Shortcut(keyCode: kVK_ANSI_C, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘C")
         case .clipboardHistory: return Shortcut(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘V")
         case .ocrCopy: return Shortcut(keyCode: kVK_ANSI_S, modifiers: optionKey | shiftKey, display: "⌥⇧S")
         }

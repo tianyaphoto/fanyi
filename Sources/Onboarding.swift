@@ -118,7 +118,7 @@ struct OnboardingView: View {
     private var permissionStep: some View {
         VStack(alignment: .leading, spacing: Theme.gapM) {
             Text("选中，按一下，原地变成地道英文").font(Theme.title)
-            Text("在聊天框、邮件、文档里写完一段话（中文、英文、中英混着都行），按 \(polishShortcut)，翻译神器把它原地换成自然的英文。改了哪里看得见，不满意一键撤回。读英文时划词就出译文。")
+            Text("在聊天框、邮件、文档里写完一段话（中文、英文、中英混着都行），按 \(polishShortcut)，翻译神器把它原地换成自然的英文。不满意从菜单一键撤回。读英文时划词就出译文。")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Theme.gapM) {

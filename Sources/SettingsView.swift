@@ -13,7 +13,7 @@ struct SettingsView: View {
     @AppStorage(Settings.modelKey(for: .deepseek)) private var deepSeekModel = Settings.deepSeekModels[0]
     @AppStorage(Settings.bedrockGatewayAuthKey) private var gatewayAuth = Settings.GatewayAuth.apiKey
     @AppStorage(PolishRules.spellingKey) private var spelling = PolishRules.Spelling.british
-    @AppStorage(PolishPanelController.enabledKey) private var polishShowChanges = true
+    @AppStorage(PolishPanelController.enabledKey) private var polishShowChanges = false
     @AppStorage(ReviewReminder.enabledKey) private var reviewReminder = true
     @AppStorage(PolishRules.translateInstructionsKey) private var translateInstructions = ""
     @AppStorage(PolishRules.polishInstructionsKey) private var polishInstructions = ""
@@ -142,7 +142,7 @@ struct SettingsView: View {
                 Picker("英文拼写", selection: $spelling) {
                     ForEach(PolishRules.Spelling.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("改写后显示改了哪里（可撤回、换语气）", isOn: $polishShowChanges)
+                Toggle("改写后弹出浮窗，显示改了哪里（可撤回、换语气）", isOn: $polishShowChanges)
                 instructionsEditor("中文译成英文时的额外要求", text: $translateInstructions,
                                    placeholder: "例如：保留产品名 GrabPay 不翻译；称呼同事用名字")
                 instructionsEditor("英文纠错润色时的额外要求", text: $polishInstructions,
@@ -169,7 +169,7 @@ struct SettingsView: View {
             } header: {
                 Text("一键改写")
             } footer: {
-                note("在聊天框或文档里按「改写当前输入框」（默认 ⌃⌥⌘T）：自动全选、复制，中文和中英混合译成英文，英文纠错并改得自然简洁，然后替换原文，不会按回车发送。也可以先复制文字，再按「改写剪贴板内容」（默认 ⌃⇧⌘C），改完自动粘贴到当时有焦点的输入框（等待时切换了窗口也会贴到新位置），结果同时留在剪贴板里。使用上面选的翻译服务；链接和代码原样保留；最多 10,000 字，30 秒超时。需要「辅助功能」权限。")
+                note("在聊天框或文档里按「改写当前输入框」（默认 ⌃⌥⌘T）：自动全选、复制，中文和中英混合译成英文，英文纠错并改得自然简洁，然后替换原文，不会按回车发送。也可以先复制文字，再按「改写剪贴板内容」（默认 ⌃⌥⌘C），改完自动粘贴到当时有焦点的输入框（等待时切换了窗口也会贴到新位置），结果同时留在剪贴板里。使用上面选的翻译服务；链接和代码原样保留；最多 10,000 字，30 秒超时。需要「辅助功能」权限。")
             }
 
             Section("剪贴板历史") {

@@ -4,7 +4,7 @@
 
 [中文](README.md) · **English**
 
-**Press once. Natural English, in place.** For Chinese speakers who work in English every day: write your message in any chat box, email or document — Chinese, English or a mix — press `⌃⌥⌘T`, and it is replaced in place with natural English. You see what changed, and can undo or switch tone. When reading, select text in any app to translate it; screenshots work too.
+**Press once. Natural English, in place.** For Chinese speakers who work in English every day: write your message in any chat box, email or document — Chinese, English or a mix — press `⌃⌥⌘T`, and it is replaced in place with natural English. Undo from the menu; turn on the diff panel in Settings to see what changed and switch tone. When reading, select text in any app to translate it; screenshots work too.
 
 It uses the LLM you choose (DeepSeek, Claude API, AWS Bedrock, OpenAI, Qwen, any OpenAI-compatible service, or the Claude Code CLI on your Mac, `claude -p`), and your text only goes to that service. Add your own glossary and reference documents so it knows your company's terms. A three-step guide on first launch covers permission, model and a first rewrite.
 
@@ -21,14 +21,14 @@ Homepage: <https://tianyaphoto.github.io/fanyi/en.html> · Download: [latest rel
 - **Words with context**: looking up a word shows the macOS dictionary instantly, then an AI explanation of what the word means *in the sentence you selected it from*.
 - **Translation scenes**: six built-in scenes — General, Document, Technical, Academic, Email & Chat, Contracts — each with its own rules (documents keep headings and lists; technical text keeps code, commands and identifiers; contracts translate *shall not* strictly). The scene is picked automatically from the current app, window title and URL (Google Docs → Document, GitHub → Technical, Slack → Chat …). Switch it in the popup, tell it to remember a site, edit the rules or add your own scenes.
 - **Knowledge base and glossary**: add your docs, product notes or past translations (text, Markdown, PDF, Word, RTF, HTML); relevant passages are retrieved locally (BM25) and sent as reference. Glossary terms (`underwriting = 核保`) are always translated your way. The popup shows what was referenced.
-- **One-key polish**: in any text field press `⌃⌥⌘T`. Fanyi selects all, copies, translates Chinese (or mixed text) into English or fixes English spelling and grammar, and pastes the result back — it never presses Return for you. `⌃⇧⌘C` polishes the clipboard and pastes the result into whichever field is focused when it finishes. British spelling by default (American optional), custom instructions, links and code kept verbatim.
+- **One-key polish**: in any text field press `⌃⌥⌘T`. Fanyi selects all, copies, translates Chinese (or mixed text) into English or fixes English spelling and grammar, and pastes the result back — it never presses Return for you. `⌃⌥⌘C` polishes the clipboard and pastes the result into whichever field is focused when it finishes. British spelling by default (American optional), custom instructions, links and code kept verbatim.
 - **Translates, never answers**: text to translate may be a question or an instruction ("What is the capital of China?"); it is translated, not answered. Fanyi decides word vs. sentence and target language locally, checks the output (language, questions kept as questions, length) and retries once if it doesn't look like a translation.
 - **Vocabulary book and history**: save words with the sentence and document they came from; repeated lookups are flagged so you notice words worth learning.
 - **Help me remember** (off by default): word lookups can add word parts, synonyms and how they differ, an antonym, collocations, easily confused words, and where you first met the word — every time, or from the third lookup of the same word.
 - **Clipboard history**: press `⌃⌥⌘V` for the last 10 things you copied, with search; click one (or press Return) to put it back on top of the clipboard and paste it into the current field. Kept in memory only and cleared on quit; items marked concealed by password managers are skipped; can be turned off in settings.
 - **Google Docs** works too (its text is drawn on a canvas, so Fanyi copies the selection instead).
 - **Long text**: a larger popup, collapsible source, paragraph-by-paragraph bilingual view; the popup is placed so it doesn't cover your selection.
-- **New in 1.9**: after Polish replaces your text, a small panel shows what changed (removed in red, added in green) with one-click undo and tone options (more formal / shorter / more casual — or press the shortcut again to cycle); export vocabulary to Anki (via AnkiConnect, or a file to import); screenshot OCR straight to the clipboard (`⌥⇧S`); works without an API key using macOS's built-in on-device translation (macOS 15+); a light daily review of 5 due words plus simple stats.
+- **New in 1.9**: after Polish replaces your text, a small panel (off by default — turn it on in Settings → Polish) shows what changed (removed in red, added in green) with one-click undo and tone options (more formal / shorter / more casual — or press the shortcut again to cycle); export vocabulary to Anki (via AnkiConnect, or a file to import); screenshot OCR straight to the clipboard (`⌥⇧S`); works without an API key using macOS's built-in on-device translation (macOS 15+); a light daily review of 5 due words plus simple stats.
 - **Auto-update** via [Sparkle](https://sparkle-project.org/) (from 1.2). From 1.6 updates download in the background and install silently once you've been idle for 2 minutes (or on quit); turn off "auto download and install" in Settings to get a prompt instead. From 1.9 the update check goes through a small counting service (`cloudflare/`) that receives only the app version, to count active Macs per day: no IP is stored (only a salted fingerprint that rotates monthly), no translation content; if it is unreachable the app falls back to GitHub Pages.
 
 ## One-key polish in detail
@@ -69,7 +69,7 @@ API keys are stored per service in a plaintext file under `~/Library/Application
 | Screenshot translation | `⌥S` |
 | Input translation | `⌥A` |
 | Polish current field | `⌃⌥⌘T` |
-| Polish clipboard | `⌃⇧⌘C` |
+| Polish clipboard | `⌃⌥⌘C` |
 | Clipboard history | `⌃⌥⌘V` |
 
 All can be changed in Settings → Shortcuts.

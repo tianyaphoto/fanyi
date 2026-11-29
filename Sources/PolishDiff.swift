@@ -229,7 +229,8 @@ private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
 final class PolishPanelController {
     static let shared = PolishPanelController()
     static let enabledKey = "polish.showChanges"
-    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    /// 默认不显示：改写完只替换文字，不弹浮窗；设置 → 一键改写里可以打开。
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
 
     let model = PolishPanelModel()
     private var panel: NSPanel?
