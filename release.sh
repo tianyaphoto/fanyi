@@ -14,6 +14,7 @@
 # 产物：dist/Fanyi.zip（上传到 GitHub Release v版本号），docs/appcast.xml（更新信息，推送后由 GitHub Pages 提供）
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 tools/lint.py
 
 : "${TEAM_ID:?请设置 TEAM_ID（开发者账号的 Team ID）}"
 ASC_DIR="${HOME}/.appstoreconnect"

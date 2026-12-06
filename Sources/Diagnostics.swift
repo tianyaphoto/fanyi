@@ -67,7 +67,7 @@ struct DiagnosticsView: View {
             }
             if log.entries.isEmpty {
                 EmptyState(title: "还没有记录",
-                           detail: "在输入框里按「改写当前输入框」的快捷键（默认 ⌃⌥⌘T），这里会显示每一步的结果。")
+                           detail: "在输入框里按「改写当前输入框」的快捷键（默认 \(HotKeyAction.polishField.defaultShortcut.display)），这里会显示每一步的结果。")
                     .background(RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface))
             } else {
                 ScrollViewReader { proxy in
