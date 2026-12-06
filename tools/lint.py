@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repo checks that the compiler can't do. Run: python3 tools/lint.py"""
+"""Repo checks that the compiler can't do. Run: python3 tools/lint.py [check_name ...]"""
 import re
 import sys
 from pathlib import Path
@@ -37,9 +37,18 @@ def check_shortcut_literals():
     return errors
 
 
-CHECKS = [check_shortcut_literals]
+def check_support_directory():
+    return [f"{rel(path)}:{n}: build app data paths from AppPaths.support (Sources/AppPaths.swift), "
+            "which owns the directory and its 700 mode"
+            for path in SOURCES if path.name != "AppPaths.swift"
+            for n, line in enumerate(path.read_text().splitlines(), 1)
+            if "applicationSupportDirectory" in line]
+
+
+CHECKS = [check_shortcut_literals, check_support_directory]
 
 if __name__ == "__main__":
-    errors = [e for check in CHECKS for e in check()]
+    picked = [c for c in CHECKS if not sys.argv[1:] or c.__name__ in sys.argv[1:]]
+    errors = [e for check in picked for e in check()]
     print("\n".join(errors) or "lint: ok")
     sys.exit(1 if errors else 0)
