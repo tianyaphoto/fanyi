@@ -2,6 +2,7 @@
 # 生成 Xcode 工程、编译，并把 App 安装到 /Applications 后启动。
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 tools/lint.py
 
 xcodegen generate --quiet
 xcodebuild -project Fanyi.xcodeproj -scheme Fanyi -configuration Release \
