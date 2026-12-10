@@ -3,6 +3,23 @@
     <channel>
         <title>Fanyi</title>
         <item>
+            <title>2.1.1</title>
+            <pubDate>Thu, 10 Dec 2026 21:12:38 +0800</pubDate>
+            <link>https://tianyaphoto.github.io/fanyi/</link>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>翻译神器 2.1.1</h3>
+<ul>
+  <li><b>修复划词翻译偶尔闪退</b>：读剪贴板时和后台线程撞车会让 App 直接退出，这次修好了。</li>
+  <li><b>一键改写在更多输入框里能用了</b>：有些 App 的输入框全选后报的选区长度不准，以前会直接停下，现在照常复制、改写、粘回去。</li>
+  <li><b>上一次改写还没结束时再按快捷键</b>，会弹提示，不再像没反应。</li>
+  <li><b>本机诊断日志</b>：出问题时可以在「诊断日志」窗口点“打开日志文件夹”看记录（~/Library/Logs/Fanyi/）。日志只存在你的电脑上，不记原文、译文和密钥。</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.1.1/Fanyi.zip" length="3348937" type="application/octet-stream" sparkle:edSignature="KpsVG3FKX72gOxFOtzO6fNa0Jaoob+cWKZYwG7YwbQuZPBmKlg6bkwsIyzYf2RncDvkPmC/vFx3ifYNBwUa2DQ=="/>
+        </item>
+        <item>
             <title>2.1</title>
             <pubDate>Sun, 29 Nov 2026 12:14:08 +0800</pubDate>
             <link>https://tianyaphoto.github.io/fanyi/</link>
@@ -33,22 +50,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.0.1/Fanyi.zip" length="3264895" type="application/octet-stream" sparkle:edSignature="PCIHF4Abe6jpGMSnpIVb3tSy1HvLjppSGr/OlWpdFaaoIWoah6zmZhdzFm2/5ElU1q7s6ZvNvwcp9GOkjIqZCg=="/>
-        </item>
-        <item>
-            <title>2.0</title>
-            <pubDate>Sun, 29 Nov 2026 09:14:37 +0800</pubDate>
-            <link>https://tianyaphoto.github.io/fanyi/</link>
-            <sparkle:version>11</sparkle:version>
-            <sparkle:shortVersionString>2.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h3>翻译神器 2.0</h3>
-<ul>
-  <li><b>第一次启动有三步引导</b>：给「辅助功能」权限 → 选模型（DeepSeek、Claude Code，或先只用系统翻译）→ 当场试一次改写。只对全新安装自动出现；老用户可以在菜单「更多 → 使用引导…」里打开。</li>
-  <li><b>菜单变短了</b>：最上面是「改写当前输入框」「改写剪贴板内容」「撤回上次改写」，然后是翻译。生词本、今日复习、查词历史、场景与资料库、剪贴板历史、截图识别文字、诊断日志都收进了「更多」，功能一个没少。</li>
-  <li><b>新安装时少开两样</b>：剪贴板历史和每日复习提醒对新用户默认关闭，设置里随时能开。已经在用的人不受影响，原来开着的还是开着。</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.0/Fanyi.zip" length="3265019" type="application/octet-stream" sparkle:edSignature="rUwv0M3iMscIMffV5T5eej/8sEsv4PHfZjAXAAlTWBb1Qtc4KSIZg40RQLH9wyZCTzeXdECnQDXCmGQIGpU+BA=="/>
         </item>
     </channel>
 </rss>
