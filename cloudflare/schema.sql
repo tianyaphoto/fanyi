@@ -6,3 +6,6 @@ CREATE TABLE IF NOT EXISTS checks (
   hits    INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (day, machine, version)
 );
+
+
+-- 下载、主页访问、使用统计、闪退报告四张表的定义在 lib/stats.js 的 TABLES，第一次写入时自动建。

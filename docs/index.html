@@ -184,7 +184,7 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
       <h1>选中，按一下，<br>原地变成地道英文。</h1>
       <p class="lead">给每天用英语上班的中文母语者。在聊天框、邮件、文档里写完一段话，中文、英文、中英混着都行，按一下快捷键就原地换成自然的英文；读英文时划词就出译文。用你自己选的模型，认识你公司的术语。</p>
       <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/tianyaphoto/fanyi/releases/latest/download/Fanyi.zip">
+        <a class="btn btn-primary" href="https://fanyi-updates.pages.dev/Fanyi.zip">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           下载 macOS 版
         </a>
@@ -304,7 +304,7 @@ SLA = 服务等级协议</code></pre>
       <h2>安装</h2>
       <p class="sub">用 Homebrew 一行安装：<code>brew install --cask tianyaphoto/tap/fanyi</code>；或者下载、解压、拖进「应用程序」，双击打开。</p>
       <div class="steps">
-        <div class="step"><div><h3>下载并解压</h3><p><a href="https://github.com/tianyaphoto/fanyi/releases/latest/download/Fanyi.zip">下载 Fanyi.zip</a>，双击解压，把 Fanyi.app 拖进「应用程序」文件夹。</p></div></div>
+        <div class="step"><div><h3>下载并解压</h3><p><a href="https://fanyi-updates.pages.dev/Fanyi.zip">下载 Fanyi.zip</a>，双击解压，把 Fanyi.app 拖进「应用程序」文件夹。</p></div></div>
         <div class="step"><div><h3>打开</h3><p>App 已经过苹果公证，双击就能打开。它常驻在屏幕右上角的菜单栏，图标是一个对话气泡。</p></div></div>
         <div class="step"><div><h3>选翻译服务</h3><p>第一次运行会打开设置。选一个翻译服务，填 API Key 和模型名（DeepSeek 下拉选择，默认 deepseek-flash；其它服务填服务商提供的模型名）；装了 Claude Code 的话可以直接用 <code>claude -p</code>，不用 Key。</p></div></div>
         <div class="step"><div><h3>授予权限</h3><p>划词和一键改写需要「辅助功能」权限，截图翻译需要「屏幕录制」权限。设置窗口「通用」页的「权限」一栏有跳转按钮。</p></div></div>
@@ -336,7 +336,7 @@ SLA = 服务等级协议</code></pre>
 <section>
   <div class="wrap">
     <h2>隐私</h2>
-    <p class="sub" style="margin-bottom:0">生词本、查词历史、资料库、API Key 都只保存在本机（API Key 是明文文件，只有你的账号能读写）。一键改写时，要改写的文字会发送给你选择的服务，原文和结果只在内存里，退出即清除。要翻译的文字、划词时读取到的原句，以及从资料库检索出的相关片段和命中的术语，会发送给你选择的翻译服务；不会发给其他任何地方。每天检查更新时，App 会向更新服务器报一下自己的版本号，服务器只用它统计“今天有多少台机器在用、各是什么版本”：不保存 IP 地址（只留一个每月更换、无法还原的匿名指纹用来去重），不含任何翻译内容；在设置里关掉自动检查就不会发。</p>
+    <p class="sub" style="margin-bottom:0">生词本、查词历史、资料库、API Key 都只保存在本机（API Key 是明文文件，只有你的账号能读写）。一键改写时，要改写的文字会发送给你选择的服务，原文和结果只在内存里，退出即清除。要翻译的文字、划词时读取到的原句，以及从资料库检索出的相关片段和命中的术语，会发送给你选择的翻译服务；不会发给其他任何地方。每天检查更新时，App 会向更新服务器报一下自己的版本号，服务器只用它统计“今天有多少台机器在用、各是什么版本”：不保存 IP 地址（只留一个每月更换、无法还原的匿名指纹用来去重），不含任何翻译内容；在设置里关掉自动检查就不会发。另外，App 每天最多发一条匿名使用统计（日期、版本、macOS 大版本、用的哪种翻译服务、翻译和改写各成功 / 失败几次、近 7 天用了几天），闪退后下次启动发一条闪退报告（版本、系统版本、异常类型、出错位置：翻译神器自己的函数地址和系统库的函数名），都不含原文、译文、API Key、文件路径和设备编号；服务器不保存 IP，只按网络粗略记国家；在「设置 → 通用 → 隐私」里可以关掉。打开这个主页、点下载时，会记一笔是哪一页、从哪个网站来、大致国家（只留每天更换的匿名指纹，不保存 IP）。</p>
   </div>
 </section>
 
@@ -346,5 +346,6 @@ SLA = 服务等级协议</code></pre>
     <span><a href="https://github.com/tianyaphoto/fanyi">GitHub</a> · <a href="https://github.com/tianyaphoto/fanyi/issues">反馈问题</a></span>
   </footer>
 </div>
+<script>try{navigator.sendBeacon('https://fanyi-updates.pages.dev/api/visit',JSON.stringify({page:'zh',ref:document.referrer?new URL(document.referrer).hostname:''}))}catch(e){}</script>
 </body>
 </html>

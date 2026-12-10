@@ -4,6 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-cp -R functions public wrangler.jsonc "$TMP/"
+cp -R functions lib public wrangler.jsonc "$TMP/"
 cd "$TMP"
 wrangler pages deploy --branch main --commit-dirty=true

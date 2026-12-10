@@ -11,6 +11,9 @@ struct FanyiApp: App {
         || ProcessInfo.processInfo.environment["FANYI_AX_PROBE"] != nil
         || ProcessInfo.processInfo.environment["FANYI_SELFTEST"] != nil
 
+    /// 带任何 `FANYI_` 环境变量的运行（评测、自测、演示）：不写真实日志、不记不发使用统计。
+    static let hasDevEnvironment = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("FANYI_") }
+
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
@@ -97,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ensureEditMenu()
         Coordinator.shared.start()
         Updater.shared.start()
+        UsageStats.shared.start()
         if !FanyiApp.isDevRun, !Onboarding.showIfPending(), !Settings.provider.isConfigured {
             Windows.showSettings(tab: .service)
         }

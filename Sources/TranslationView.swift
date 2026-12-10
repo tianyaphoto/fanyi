@@ -160,6 +160,7 @@ final class TranslationModel {
                     needsAPIKey = (error as? TranslateError)?.needsSetup ?? false
                     if let local = localDefinition { HistoryStore.shared.updateTranslation(text, translation: local) }
                 }
+                UsageStats.shared.note(errorMessage == nil ? .translated : .translateFailed)
                 isLoading = false
             }
             return
@@ -188,6 +189,7 @@ final class TranslationModel {
                 // AI 失败时，至少把系统词典的释义存进历史
                 if let local = localDefinition { HistoryStore.shared.updateTranslation(text, translation: local) }
             }
+            UsageStats.shared.note(errorMessage == nil ? .translated : .translateFailed)
             isLoading = false
         }
     }

@@ -565,6 +565,10 @@ enum SelfTest {
                     : text.contains("[translate] [注意] 自测：第一行 ⏎ 第二行") && text.contains("启动：翻译神器")
                 print(ok ? "全部通过" : "失败")
                 if env["FANYI_LOG_CRASH"] == nil, ok { NSApp.terminate(nil); return }
+            case "usage":
+                // 匿名使用统计和闪退报告：用临时设置域和假的发送函数，不碰真实设置、不联网。
+                // FANYI_USAGE_CRASH=<一份 Fanyi-*.ips> 时顺带测闪退报告（拷到临时目录里当作新报告）。
+                ok = await UsageStatsSelfTest.run(crashSample: env["FANYI_USAGE_CRASH"])
             default:
                 print("没有这个自测：\(name)")
                 ok = false
@@ -629,5 +633,121 @@ enum SelfTest {
         expect(decoded?.first?.text == "legacy" && decoded?.first?.reviewStage == nil, "旧版生词本文件能读")
         print(failures == 0 ? "全部通过" : "失败 \(failures) 项")
         return failures == 0
+    }
+}
+
+/// `FANYI_SELFTEST=usage` 的内容，见上面。
+@MainActor
+enum UsageStatsSelfTest {
+    static func run(crashSample: String?) async -> Bool {
+        let suite = "fanyi.selftest.usage.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return false }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stats = UsageStats(defaults: defaults)
+        var sent: [(String, [String: Any])] = []
+        var reply = UsageStats.Delivery.accepted
+        stats.post = { path, body in
+            guard reply == .accepted else { return reply }
+            sent.append((path, (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]))
+            return .accepted
+        }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        stats.crashDirectory = tmp
+        var day = Date(timeIntervalSince1970: 1_765_000_000)  // 固定的一天，中午前后
+        stats.now = { day }
+        var ok = true
+        func check(_ name: String, _ condition: Bool) {
+            print("\(condition ? "通过" : "失败")：\(name)")
+            if !condition { ok = false }
+        }
+
+        // A1：一天里翻译 3 次、改写 2 次（1 次失败），当天不发，第二天发一条
+        for _ in 0..<3 { stats.note(.translated) }
+        stats.note(.polished)
+        stats.note(.polishFailed)
+        await stats.flush()
+        check("当天不发", sent.isEmpty)
+        day += 86400
+        await stats.flush()
+        let usage = sent.filter { $0.0 == "usage" }.map(\.1)
+        check("第二天发一条", usage.count == 1)
+        if let report = usage.first {
+            check("次数对", report["translated"] as? Int == 3 && report["polished"] as? Int == 1
+                  && report["polishFailed"] as? Int == 1 && report["translateFailed"] as? Int == 0)
+            check("近 7 天 1 天", report["active7"] as? Int == 1)
+            check("只有这些字段", Set(report.keys) == ["v", "day", "version", "os", "service", "translated",
+                                                    "translateFailed", "polished", "polishFailed", "active7"])
+        }
+        sent.removeAll()
+        await stats.flush()
+        check("发过的不重发", sent.isEmpty)
+
+        // A6：发不出去时留着，恢复后补发
+        stats.note(.translated)
+        day += 86400
+        reply = .retryLater
+        await stats.flush()
+        reply = .accepted
+        await stats.flush()
+        check("断网后补发", sent.filter { $0.0 == "usage" }.count == 1)
+        sent.removeAll()
+
+        // 被服务器拒收（4xx）的那天跳过，不堵住后面的
+        stats.note(.translated)
+        day += 86400
+        reply = .rejected
+        await stats.flush()
+        reply = .accepted
+        stats.note(.translated)
+        day += 86400
+        await stats.flush()
+        check("拒收的跳过、后面照发", sent.filter { $0.0 == "usage" }.count == 1)
+        sent.removeAll()
+
+        // A2：关掉开关后什么都不发，打开后也不补发关着期间的
+        defaults.set(false, forKey: UsageStats.enabledKey)
+        stats.note(.translated)
+        day += 86400
+        await stats.flush()
+        check("关着不发", sent.isEmpty)
+        defaults.set(true, forKey: UsageStats.enabledKey)
+        await stats.flush()
+        check("打开后不补发关着期间的", sent.isEmpty)
+
+        // A3：闪退报告
+        if let crashSample {
+            let sample = URL(fileURLWithPath: crashSample)
+            stats.now = { Date() }
+            let old = tmp.appendingPathComponent("Fanyi-2099-01-01-000000.ips")
+            try? FileManager.default.copyItem(at: sample, to: old)
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: old.path)
+            defaults.set(false, forKey: UsageStats.enabledKey)
+            await stats.flush()
+            defaults.set(true, forKey: UsageStats.enabledKey)
+            await stats.flush()
+            check("关着期间的闪退打开后也不发", sent.isEmpty)
+            let fresh = tmp.appendingPathComponent("Fanyi-2099-01-02-000000.ips")
+            try? FileManager.default.copyItem(at: sample, to: fresh)
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: fresh.path)
+            await stats.flush()
+            let crashes = sent.filter { $0.0 == "crash" }.map(\.1)
+            check("发一份闪退报告", crashes.count == 1)
+            if let crash = crashes.first, let frames = crash["frames"] as? [String] {
+                print("  \(crash["version"] ?? "")（\(crash["build"] ?? "")）\(crash["type"] ?? "") \(crash["signal"] ?? "")，\(frames.count) 帧：")
+                frames.prefix(5).forEach { print("    \($0)") }
+                check("有异常类型和 UUID", !(crash["type"] as? String ?? "").isEmpty && (crash["uuid"] as? String ?? "").count == 36)
+                check("自己的帧只有偏移", frames.contains { $0.hasPrefix("Fanyi +0x") })
+                check("不含路径", !frames.contains { $0.contains("/") })
+                check("每帧不超过 300 字", frames.allSatisfy { $0.count <= 300 })
+                check("不发崩溃时间", crash["time"] == nil)
+            }
+            sent.removeAll()
+            await stats.flush()
+            check("同一份不重发", sent.isEmpty)
+        }
+        print(ok ? "全部通过" : "有失败")
+        return ok
     }
 }

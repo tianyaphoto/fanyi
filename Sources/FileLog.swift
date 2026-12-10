@@ -11,7 +11,7 @@ enum FileLog {
     static let directory: URL? = {
         let env = ProcessInfo.processInfo.environment
         if let custom = env["FANYI_LOG_DIR"] { return URL(fileURLWithPath: custom) }
-        guard !env.keys.contains(where: { $0.hasPrefix("FANYI_") }) else { return nil }
+        guard !FanyiApp.hasDevEnvironment else { return nil }
         return FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Logs/Fanyi")
     }()
@@ -81,7 +81,7 @@ enum SessionLog {
         FileLog.write("──────── 启动：翻译神器 \(Updater.shared.versionDescription)，macOS \(ProcessInfo.processInfo.operatingSystemVersionString)，进程 \(ProcessInfo.processInfo.processIdentifier)",
                       category: .app)
         if let started = (try? fm.attributesOfItem(atPath: markerURL.path))?[.modificationDate] as? Date {
-            let reports = crashReports(since: started)
+            let reports = CrashReports.find(since: started).map(\.lastPathComponent)
             let detail = reports.isEmpty
                 ? "没找到对应的崩溃报告，可能是被强制结束、关机或断电"
                 : "崩溃报告：" + reports.map { "~/Library/Logs/DiagnosticReports/\($0)" }.joined(separator: "、")
@@ -98,17 +98,22 @@ enum SessionLog {
         FileLog.write("正常退出", category: .app)
         FileLog.flush()
     }
+}
 
-    private static func crashReports(since date: Date) -> [String] {
-        let fm = FileManager.default
-        let dir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports")
-        let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        return files.compactMap { url in
+/// 系统给翻译神器留的崩溃报告（~/Library/Logs/DiagnosticReports/Fanyi-*）。本机日志和闪退报告共用。
+enum CrashReports {
+    static let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports")
+
+    /// 某个时间以后生成的，按文件名（即时间）从早到晚。
+    nonisolated static func find(in directory: URL = directory, since date: Date) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter { url in
             guard url.lastPathComponent.hasPrefix("Fanyi"),
-                  let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                  modified > date else { return nil }
-            return url.lastPathComponent
-        }.sorted()
+                  let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            else { return false }
+            return modified > date
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 }
 

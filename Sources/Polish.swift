@@ -621,11 +621,13 @@ final class PolishCoordinator {
             return
         } catch {
             if Task.isCancelled { log.add("已取消，原文没有改动", .warning); return }
+            UsageStats.shared.note(.polishFailed)
             fail("处理失败：\(error.localizedDescription)。原文没有改动")
             return
         }
         if Task.isCancelled { log.add("已取消，原文没有改动", .warning); return }
         log.add(String(format: "模型返回，耗时 %.1f 秒，%d 字", Date().timeIntervalSince(started), result.count))
+        UsageStats.shared.note(.polished)
         lastResult = result
         lastOriginal = original
 

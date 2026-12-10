@@ -50,6 +50,7 @@ struct SettingsView: View {
     @AppStorage(Settings.copyFallbackKey) private var copyFallback = true
     @AppStorage(Settings.enhancedAccessibilityKey) private var enhancedAccessibility = true
     @AppStorage(Settings.historyEnabledKey) private var historyEnabled = true
+    @AppStorage(UsageStats.enabledKey) private var usageStats = true
     @AppStorage(Settings.memoryAidKey) private var memoryAid = Settings.MemoryAid.off
     @AppStorage(Settings.screenshotVisionKey) private var screenshotVision = false
     @AppStorage(ClipboardHistory.enabledKey) private var clipboardHistory = true
@@ -335,6 +336,12 @@ struct SettingsView: View {
             Toggle("记录最近 \(ClipboardHistory.limit) 条复制的文字", isOn: $clipboardHistory)
                 .onChange(of: clipboardHistory) { _, on in if !on { ClipboardHistory.shared.clear() } }
             note("按「剪贴板历史」（默认 \(HotKeyAction.clipboardHistory.defaultShortcut.display)）弹出列表，可以搜索；点一条（或回车）会把它放回剪贴板第一条，并粘贴到当前输入框。只保存在内存里，退出即清空；密码管理器标记为隐藏的内容不记录。关闭时会清空已有记录。")
+        }
+
+        Section("隐私") {
+            Toggle("发送匿名使用统计和闪退报告", isOn: $usageStats)
+                .onChange(of: usageStats) { _, on in if on { Task { await UsageStats.shared.skipExistingCrashes() } } }
+            note("帮作者知道每天有多少人在用、哪里出了问题。每天最多一条：日期、版本、macOS 大版本、用的哪种翻译服务、翻译和改写各成功 / 失败几次、近 7 天用了几天；闪退后下次启动多一条：版本、系统版本、异常类型和出错位置（翻译神器自己的函数地址、系统库的函数名）。不含原文、译文、API Key、文件路径和任何设备编号；服务器不保存 IP，只按网络粗略记国家。关掉后两样都不发，关着期间的也不会事后补发。")
         }
 
         Section("更新") {

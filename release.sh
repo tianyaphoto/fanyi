@@ -71,6 +71,10 @@ spctl --assess --type execute --verbose=2 "$APP"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Fanyi.zip"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
 
+# 按版本留一份 dSYM（下次发版会覆盖 Fanyi.xcarchive），用来还原闪退报告里 Fanyi 自己的帧
+mkdir -p "$OUT/dsyms/$VERSION"
+cp -R "$ARCHIVE/dSYMs/." "$OUT/dsyms/$VERSION/"
+
 echo "▸ 生成自动更新信息（Sparkle appcast）"
 SPARKLE_BIN=build/SourcePackages/artifacts/sparkle/Sparkle/bin
 UPDATES="$OUT/updates"

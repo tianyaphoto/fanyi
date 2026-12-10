@@ -184,7 +184,7 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
       <h1>Press once.<br>Natural English, in place.</h1>
       <p class="lead">For Chinese speakers who work in English every day. Write your message in any chat box, email or document — Chinese, English or a mix — press one shortcut and it is replaced in place with natural English. When reading, select text to translate. It uses the model you choose and follows your own glossary.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/tianyaphoto/fanyi/releases/latest/download/Fanyi.zip">
+        <a class="btn btn-primary" href="https://fanyi-updates.pages.dev/Fanyi.zip">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download for macOS
         </a>
@@ -304,7 +304,7 @@ SLA = 服务等级协议</code></pre>
       <h2>Install</h2>
       <p class="sub">With Homebrew: <code>brew install --cask tianyaphoto/tap/fanyi</code> — or download, unzip, drag into Applications, double-click.</p>
       <div class="steps">
-        <div class="step"><div><h3>Download and unzip</h3><p><a href="https://github.com/tianyaphoto/fanyi/releases/latest/download/Fanyi.zip">Download Fanyi.zip</a>, unzip it and drag Fanyi.app into Applications.</p></div></div>
+        <div class="step"><div><h3>Download and unzip</h3><p><a href="https://fanyi-updates.pages.dev/Fanyi.zip">Download Fanyi.zip</a>, unzip it and drag Fanyi.app into Applications.</p></div></div>
         <div class="step"><div><h3>Open</h3><p>It is notarised by Apple, so it opens with a double-click. Look for the speech-bubble icon in the menu bar.</p></div></div>
         <div class="step"><div><h3>Pick a service</h3><p>Settings open on first launch. Choose a translation service and paste its API key and a model name (DeepSeek defaults to deepseek-flash) — or use <code>claude -p</code> with Claude Code, no key needed.</p></div></div>
         <div class="step"><div><h3>Grant permissions</h3><p>Accessibility for select-to-translate and one-key polish; Screen Recording for screenshot translation. The settings window links to both.</p></div></div>
@@ -336,7 +336,7 @@ SLA = 服务等级协议</code></pre>
 <section>
   <div class="wrap">
     <h2>Privacy</h2>
-    <p class="sub" style="margin-bottom:0">Your vocabulary, history, knowledge base and API keys stay on your Mac (keys in a plaintext file readable only by your account). The text you translate or polish, the surrounding sentence and any retrieved reference passages are sent to the service you chose — nowhere else. Polish keeps your original and the result in memory only. The daily update check sends the app version to the update server, which only counts how many Macs are active and on which version: no IP address is stored (just an anonymous fingerprint that rotates monthly and cannot be reversed), and no translation content is ever included. Turn off automatic checks in Settings to stop it.</p>
+    <p class="sub" style="margin-bottom:0">Your vocabulary, history, knowledge base and API keys stay on your Mac (keys in a plaintext file readable only by your account). The text you translate or polish, the surrounding sentence and any retrieved reference passages are sent to the service you chose — nowhere else. Polish keeps your original and the result in memory only. The daily update check sends the app version to the update server, which only counts how many Macs are active and on which version: no IP address is stored (just an anonymous fingerprint that rotates monthly and cannot be reversed), and no translation content is ever included. Turn off automatic checks in Settings to stop it. The app also sends at most one anonymous usage report a day (date, version, macOS major version, which kind of translation service, how many translations and polishes succeeded or failed, how many of the last 7 days it was used), and after a crash, one crash report on the next launch (version, macOS version, exception type, and where it failed: the app's own function addresses and system library function names). Neither includes your text, results, API keys, file paths or any device identifier; no IP is stored, only a rough country from the network; turn both off in Settings → General → Privacy. Opening this page or clicking Download records which page, which site you came from and a rough country (only a fingerprint that rotates daily, no IP).</p>
   </div>
 </section>
 
@@ -346,5 +346,6 @@ SLA = 服务等级协议</code></pre>
     <span><a href="https://github.com/tianyaphoto/fanyi">GitHub</a> · <a href="https://github.com/tianyaphoto/fanyi/issues">Report an issue</a> · <a href="./">中文</a></span>
   </footer>
 </div>
+<script>try{navigator.sendBeacon('https://fanyi-updates.pages.dev/api/visit',JSON.stringify({page:'en',ref:document.referrer?new URL(document.referrer).hostname:''}))}catch(e){}</script>
 </body>
 </html>
