@@ -65,12 +65,7 @@ final class KnowledgeStore {
     @ObservationIgnored private var chunks: [KnowledgeChunk] = []
     @ObservationIgnored private var index = SearchIndex(chunks: [])
 
-    @ObservationIgnored private let fileURL: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Fanyi", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("knowledge.json")
-    }()
+    @ObservationIgnored private let fileURL = AppPaths.support.appendingPathComponent("knowledge.json")
 
     private struct Saved: Codable {
         var documents: [KnowledgeDocument]

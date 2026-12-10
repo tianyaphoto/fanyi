@@ -9,13 +9,7 @@ enum APIKeyStore {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cache: [String: String]?
 
-    static let fileURL: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Fanyi", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
-        return dir.appendingPathComponent("credentials.json")
-    }()
+    static let fileURL = AppPaths.support.appendingPathComponent("credentials.json")
 
     /// 每个服务在文件里的键名（沿用旧钥匙串的账户名；Claude API 和 claude -p 共用一条）。
     static func account(_ provider: Provider) -> String {

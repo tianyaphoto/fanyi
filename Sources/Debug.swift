@@ -380,13 +380,9 @@ enum SelfTest {
 
     /// 生词本、历史的目录。自测时可以用 FANYI_DATA_DIR 指到临时目录。
     nonisolated static var dataDirectory: URL {
-        let dir: URL
-        if let custom = ProcessInfo.processInfo.environment["FANYI_DATA_DIR"], ProcessInfo.processInfo.environment["FANYI_SELFTEST"] != nil {
-            dir = URL(fileURLWithPath: custom, isDirectory: true)
-        } else {
-            dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Fanyi", isDirectory: true)
-        }
+        guard let custom = ProcessInfo.processInfo.environment["FANYI_DATA_DIR"],
+              ProcessInfo.processInfo.environment["FANYI_SELFTEST"] != nil else { return AppPaths.support }
+        let dir = URL(fileURLWithPath: custom, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
