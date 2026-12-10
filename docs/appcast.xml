@@ -3,6 +3,20 @@
     <channel>
         <title>Fanyi</title>
         <item>
+            <title>2.2</title>
+            <pubDate>Fri, 11 Dec 2026 00:39:03 +0800</pubDate>
+            <link>https://tianyaphoto.github.io/fanyi/</link>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>2.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>翻译神器 2.2</h3>
+<ul>
+  <li><b>匿名使用统计和闪退报告</b>：为了知道每天有多少人在用、哪里出了问题，App 每天最多发一条匿名统计（日期、版本、macOS 大版本、用的哪种翻译服务、翻译和改写各成功 / 失败几次、近 7 天用了几天），闪退后下次启动发一条闪退报告（版本、系统版本、出错位置）。不含原文、译文、API Key、文件路径和任何设备编号，服务器不保存 IP。不想发的话，在「设置 → 通用 → 隐私」里关掉，关了两样都不发。</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.2/Fanyi.zip" length="3431151" type="application/octet-stream" sparkle:edSignature="8SQmSFAZUuhJmaIrTWpflrHrYXtPuU/KYbCMww7+ruv7AMz+lr4Wj68nG0ziVXDAX+uyyYsUAQVOiEZfZQAYAA=="/>
+        </item>
+        <item>
             <title>2.1.1</title>
             <pubDate>Thu, 10 Dec 2026 21:12:38 +0800</pubDate>
             <link>https://tianyaphoto.github.io/fanyi/</link>
@@ -35,21 +49,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.1/Fanyi.zip" length="3314355" type="application/octet-stream" sparkle:edSignature="WBJxtEsvXEnCyBo2b0k0ky8x3GwWO+zFQsMCFcOBTbZVU5g76/z1sjQmixZmoUDYzogzY7sgx4eBHyygYlnRCg=="/>
-        </item>
-        <item>
-            <title>2.0.1</title>
-            <pubDate>Sun, 29 Nov 2026 11:43:58 +0800</pubDate>
-            <link>https://tianyaphoto.github.io/fanyi/</link>
-            <sparkle:version>12</sparkle:version>
-            <sparkle:shortVersionString>2.0.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h3>翻译神器 2.0.1</h3>
-<ul>
-  <li><b>改写后的对比浮窗默认不弹了</b>：改写完只替换文字，不再自动弹出「改了哪里」的小浮窗。想看对比、点撤回或换语气，在设置 → 一键改写里打开「改写后弹出浮窗」。不开也能撤回：菜单里有「撤回上次改写」。</li>
-  <li><b>改写剪贴板的默认快捷键改成 ⌃⌥⌘C</b>（原来是 ⌃⇧⌘C），和 ⌃⌥⌘T 是一组。自己改过快捷键的不受影响。</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.0.1/Fanyi.zip" length="3264895" type="application/octet-stream" sparkle:edSignature="PCIHF4Abe6jpGMSnpIVb3tSy1HvLjppSGr/OlWpdFaaoIWoah6zmZhdzFm2/5ElU1q7s6ZvNvwcp9GOkjIqZCg=="/>
         </item>
     </channel>
 </rss>
