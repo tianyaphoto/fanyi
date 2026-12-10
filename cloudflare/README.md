@@ -10,8 +10,8 @@ App 每天检查一次更新。检查请求先到 `https://fanyi-updates.pages.d
   - `POST /api/visit`：主页打开时 sendBeacon 报页面（zh / en）和来源域名。
   - `POST /api/usage`：App 每天一条匿名使用统计（`Sources/UsageStats.swift`），不存 IP、不做指纹。
   - `POST /api/crash`：App 闪退后下次启动发的报告。还原 Fanyi 自己的帧：报告里的 `uuid` 对上
-    `dist/dsyms/<版本>/Fanyi.app.dSYM`（`release.sh` 每次发版留一份），
-    `atos -arch arm64 -o dist/dsyms/<版本>/Fanyi.app.dSYM/Contents/Resources/DWARF/Fanyi -l 0x100000000 <0x100000000 + 偏移>`。
+    `dsyms/<版本>/Fanyi.app.dSYM`（`release.sh` 每次发版留一份），
+    `atos -arch arm64 -o dsyms/<版本>/Fanyi.app.dSYM/Contents/Resources/DWARF/Fanyi -l 0x100000000 <0x100000000 + 偏移>`。
 - 校验规则的测试：`node cloudflare/test.mjs`
 - 部署：`cloudflare/deploy.sh`（拷到临时目录再部署，原因见下面「坑」）
 - 第一次搭建：`wrangler d1 create fanyi-stats`（把 database_id 填进 wrangler.jsonc）→
