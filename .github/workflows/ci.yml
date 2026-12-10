@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Lint
+        run: python3 tools/lint.py
+
+  build:
+    name: build
+    # macos-latest is macOS 26, whose default Xcode is newer than the one this
+    # app is developed with (Xcode 26.3, see README). Pin the image and select
+    # that Xcode so CI matches local builds.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+          swift --version
+
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+          key: spm-macos-26-xcode-26.3-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-macos-26-xcode-26.3-
+
+      - name: Cache XcodeGen
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/tools/xcodegen
+          key: xcodegen-2.49.0-macos
+
+      - name: Install XcodeGen 2.49.0
+        run: |
+          if [[ ! -x "$HOME/tools/xcodegen/bin/xcodegen" ]]; then
+            mkdir -p "$HOME/tools"
+            curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$HOME/tools"
+          fi
+          echo "$HOME/tools/xcodegen/bin" >> "$GITHUB_PATH"
+          "$HOME/tools/xcodegen/bin/xcodegen" version
+
+      - name: Build unsigned
+        run: FANYI_UNSIGNED=1 ./build.sh
+
+      - name: Headless self-tests
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release/Fanyi.app"
+          test -d "$APP"
+          # The build is unsigned. Apple Silicon will not execute it, or the
+          # embedded Sparkle framework, without at least an ad-hoc signature.
+          # This is not a Developer ID signature; it only lets the self-tests launch.
+          codesign --force --deep --sign - "$APP"
+          BIN="$APP/Contents/MacOS/Fanyi"
+
+          run_test() {
+            python3 -c 'import subprocess, sys
+          try:
+              completed = subprocess.run(sys.argv[1:], timeout=60)
+          except subprocess.TimeoutExpired:
+              print("timed out after 60s", file=sys.stderr)
+              sys.exit(124)
+          sys.exit(completed.returncode)' "$@"
+          }
+
+          echo "review: vocabulary review rules, no windows"
+          data="$(mktemp -d)"
+          run_test env FANYI_SELFTEST=review FANYI_DATA_DIR="$data" "$BIN"
+          rm -rf "$data"
+
+          echo "anki: export against tests/anki-mock.py"
+          python3 tests/anki-mock.py 8799 >"$RUNNER_TEMP/anki-mock.log" 2>&1 &
+          mock_pid=$!
+          cleanup() { kill "$mock_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for _ in $(seq 1 50); do
+            if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1", 8799), 1); s.close()'; then
+              break
+            fi
+            sleep 0.1
+          done
+          python3 -c 'import socket; s=socket.create_connection(("127.0.0.1", 8799), 1); s.close()'
+          run_test env FANYI_SELFTEST=anki FANYI_ANKI_URL="http://127.0.0.1:8799" "$BIN"
+
+          cat <<'EOF'
+          Skipped self-tests that need a GUI session, Accessibility permission, or a configured translator:
+          - tests/polish-e2e.sh (FANYI_POLISH_SELFTEST): frontmost test window and Accessibility trust on a signed app
+          - tests/popup-click.sh (FANYI_CLICK_SELFTEST): real mouse clicks; the screen must be unlocked
+          - FANYI_CLIPHIST_SELFTEST, FANYI_DRAG_SELFTEST, FANYI_AX_PROBE: Accessibility plus other running apps
+          - FANYI_SELFTEST=onboarding, reviewshot, keys, windowshot, langpack: open windows, synthesize keys, or screenshot
+          - FANYI_SELFTEST=system: Apple Translation language packs, and it may prompt to download them
+          - FANYI_SELFTEST=ocr: needs an image fixture (none in the repo) and writes the clipboard
+          - FANYI_EVAL: calls a live translation service
+          EOF
