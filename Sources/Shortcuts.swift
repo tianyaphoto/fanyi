@@ -101,6 +101,10 @@ final class ShortcutCenter {
             if !ok { failures.insert(action) }
         }
         failed = failures
+        if !failures.isEmpty {
+            DiagnosticsLog.shared.add("快捷键注册失败（多半被别的 App 占用）：\(failures.map { "\($0)" }.sorted().joined(separator: "、"))",
+                                      .warning, category: .app)
+        }
     }
 
     /// 录制新快捷键时暂停全局快捷键，否则按下已有组合会被系统拦走。

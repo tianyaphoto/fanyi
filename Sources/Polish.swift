@@ -320,6 +320,14 @@ struct FocusTarget {
 
     var readable: Bool { value() != nil && selection() != nil }
 
+    /// 写进日志的选区情况：只有长度和位置，没有文字内容。
+    func selectionSummary() -> String {
+        let role = element.flatMap { ContextReader.string($0, kAXRoleAttribute) }
+        let length = value().map { "\(($0 as NSString).length)" } ?? "读不到"
+        let range = selection().map { "从 \($0.location) 起 \($0.length) 个" } ?? "读不到"
+        return "\(role ?? "未知控件")，文字长度 \(length)，选区 \(range)"
+    }
+
     func isSame(as other: FocusTarget) -> Bool {
         guard app.processIdentifier == other.app.processIdentifier else { return false }
         if let a = window, let b = other.window, !CFEqual(a, b) { return false }
@@ -457,7 +465,7 @@ final class PolishCoordinator {
         KeySynth.press(kVK_ANSI_A)
         if session.readable {
             guard await waitForFullSelection(session.target) else {
-                fail("\(what)：全选没有完成，已停止，输入框没有改动")
+                fail("\(what)：全选没有完成（\(session.target.selectionSummary())），已停止，输入框没有改动")
                 return false
             }
         } else {
@@ -500,7 +508,7 @@ final class PolishCoordinator {
     private func start(_ mode: Mode) {
         log.add("收到快捷键：\(mode == .field ? "改写当前输入框" : "改写剪贴板")")
         guard !isRunning else {
-            log.add("上一个任务还没结束，忽略这次触发", .warning)
+            fail("上一次改写还没结束，这次没有处理（可以在菜单里点「取消改写」）", level: .warning)
             return
         }
         guard AXIsProcessTrusted() else {
@@ -539,7 +547,7 @@ final class PolishCoordinator {
                 target.element = refreshed.element
             }
         }
-        let readable = target.readable
+        var readable = target.readable
         log.add("目标：\(target.name)\(readable ? "（能读取文字和选区，会回读确认）" : "（读不到文字，按窗口和操作保护）")")
 
         guard await KeySynth.waitForRelease(timeout: 1.5) else {
@@ -557,15 +565,17 @@ final class PolishCoordinator {
         switch mode {
         case .field:
             KeySynth.press(kVK_ANSI_A)
-            if readable {
-                guard await waitForFullSelection(target) else {
-                    fail("全选没有完成（选区不完整），已停止，原文没有改动")
-                    return
-                }
-                log.add("全选完成（已确认选区）")
-            } else {
+            if !readable {
                 try? await Task.sleep(for: .milliseconds(150))
                 log.add("已发送 ⌘A（无法确认选区）")
+            } else if await waitForFullSelection(target) {
+                log.add("全选完成（已确认选区）")
+            } else {
+                // 网页富文本、聊天输入框常把选区报得和文字长度对不上（表情、提及、换行的算法不同），
+                // 或者 ⌘A 只选了当前这一块。以前在这里直接停（用户反馈“经常不 work”）；
+                // 现在照「读不到文字的应用」处理：复制到什么就改写什么、粘贴替换的也是同一段选区，靠窗口和操作保护。
+                log.add("全选后选区和文字长度对不上（\(target.selectionSummary())），改按读不到文字的应用处理", .warning)
+                readable = false
             }
             let before = pasteboard.changeCount
             KeySynth.press(kVK_ANSI_C)

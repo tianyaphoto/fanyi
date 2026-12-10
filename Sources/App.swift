@@ -89,6 +89,8 @@ private struct MenuContent: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SessionLog.begin()
+        MainThreadWatchdog.shared.start()
         Onboarding.prepare()
         Settings.registerDefaults()
         if !FanyiApp.isDevRun { APIKeyStore.migrateFromKeychain() }
@@ -98,6 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !FanyiApp.isDevRun, !Onboarding.showIfPending(), !Settings.provider.isConfigured {
             Windows.showSettings(tab: .service)
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        SessionLog.end()
     }
 
     /// 菜单栏 App 没有可见的主菜单，但窗口里的标准快捷键（⌘W 关闭、⌘, 设置、⌘C/⌘V、⌘F 搜索）

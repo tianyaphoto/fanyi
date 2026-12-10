@@ -544,6 +544,27 @@ enum SelfTest {
                     try? rep.representation(using: .png, properties: [:])?
                         .write(to: dataDirectory.appendingPathComponent("window-\(which)\(which == "settings" ? "-" + (env["FANYI_SETTINGS_TAB"] ?? "general") : "")-\(look).png"))
                 } else { ok = false }
+            case "filelog":
+                // 客户端日志：FANYI_LOG_DIR=<临时目录>。检查能写进文件、换行压成一行、超过上限会换文件。
+                // 结束时走正常退出（FANYI_LOG_CRASH=1 则直接 exit，模拟闪退），下次启动据此判断上次有没有正常退出。
+                guard let directory = FileLog.directory, env["FANYI_LOG_DIR"] != nil else { print("必须给 FANYI_LOG_DIR"); ok = false; break }
+                DiagnosticsLog.shared.add("自测：第一行\n第二行", .warning, category: .translate)
+                let fill = env["FANYI_LOG_FILL"] != nil
+                if fill {
+                    let filler = String(repeating: "x", count: 1000)
+                    for index in 0..<1200 { FileLog.write("填充 \(index) \(filler)", category: .app) }
+                }
+                FileLog.flush()
+                let size: (String) -> UInt64 = { name in
+                    ((try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(name).path))?[.size] as? UInt64) ?? 0
+                }
+                let text = (try? String(contentsOf: directory.appendingPathComponent("fanyi.log"), encoding: .utf8)) ?? ""
+                print("fanyi.log \(size("fanyi.log")) 字节，fanyi.1.log \(size("fanyi.1.log")) 字节")
+                ok = fill
+                    ? size("fanyi.1.log") > 0 && size("fanyi.1.log") <= FileLog.maxBytes && size("fanyi.log") <= FileLog.maxBytes
+                    : text.contains("[translate] [注意] 自测：第一行 ⏎ 第二行") && text.contains("启动：翻译神器")
+                print(ok ? "全部通过" : "失败")
+                if env["FANYI_LOG_CRASH"] == nil, ok { NSApp.terminate(nil); return }
             default:
                 print("没有这个自测：\(name)")
                 ok = false

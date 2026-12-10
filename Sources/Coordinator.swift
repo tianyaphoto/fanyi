@@ -99,10 +99,15 @@ final class Coordinator {
             popup.showMessage("需要「辅助功能」权限才能读取选中的文字，请在设置中授权。", near: point)
             return
         }
+        let log = DiagnosticsLog.shared
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "未知应用"
+        log.add("收到快捷键：翻译选中文字（\(app)）", category: .translate)
         Task {
             if let capture = await SelectionReader.capture(forceCopy: true) {
+                log.add("读到选中文字 \(capture.text.count) 字", category: .translate)
                 popup.show(capture, near: point)
             } else {
+                log.add("没有读取到选中的文字（\(app)）", .warning, category: .translate)
                 popup.showMessage("没有读取到选中的文字。", near: point)
             }
         }

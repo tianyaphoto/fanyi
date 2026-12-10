@@ -6,6 +6,7 @@ import Carbon.HIToolbox
 ///
 /// 依次尝试：辅助功能直接读 → 网页的 text marker → 打开 Chrome / Electron 的辅助功能支持后重读
 /// → 触发「拷贝」菜单项 → 模拟 ⌘C。
+@MainActor
 enum SelectionReader {
     private enum AXResult {
         case text(String)   // 该 App 支持辅助功能读取（可能为空串 = 没有选中）
@@ -24,7 +25,6 @@ enum SelectionReader {
     }
 
     /// 读取选中文字，并附带所在原句、来源和选区位置。
-    @MainActor
     static func capture(forceCopy: Bool) async -> Capture? {
         let focused = ContextReader.focusedElement()
         let source = ContextReader.sourceInfo(focused: focused)
@@ -55,7 +55,6 @@ enum SelectionReader {
     }
 
     /// - Parameter forceCopy: 即使辅助功能返回空也尝试拷贝（用于快捷键主动触发）。
-    @MainActor
     static func selectedText(forceCopy: Bool) async -> String? {
         var ax = axSelectedText()
         if let text = nonEmpty(ax) { return text }
@@ -81,8 +80,6 @@ enum SelectionReader {
 
     // MARK: - 拷贝兜底
 
-    /// 让前台 App 执行一次拷贝并读出剪贴板，然后恢复剪贴板原内容。
-    @MainActor
     private enum CopyStrategy {
         /// 菜单项可用才拷贝（划词手势：灰的说明没选中）
         case menuIfEnabled
@@ -92,6 +89,9 @@ enum SelectionReader {
         case keystroke
     }
 
+    /// 让前台 App 执行一次拷贝并读出剪贴板，然后恢复剪贴板原内容。
+    /// 必须在主线程（整个 SelectionReader 标了 @MainActor）：NSPasteboard 不是线程安全的，
+    /// 后台线程读它时撞上主线程的剪贴板历史轮询会闪退（2.1 的崩溃报告）。
     private static func copiedText(strategy: CopyStrategy) async -> String? {
         let pasteboard = NSPasteboard.general
         let saved: [[(NSPasteboard.PasteboardType, Data)]] = (pasteboard.pasteboardItems ?? []).map { item in

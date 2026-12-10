@@ -92,7 +92,7 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate, SPUUpdaterDelegate
                 usingFallbackFeed = false
             } else if feedFailed {
                 usingFallbackFeed = true
-                DiagnosticsLog.shared.add("自动更新：计数服务取不到更新信息，改从 GitHub Pages 取")
+                DiagnosticsLog.shared.add("自动更新：计数服务取不到更新信息，改从 GitHub Pages 取", category: .app)
                 // 必须在这个回调里当场发起：回调一返回 Sparkle 就开始排下一次定时检查，那之后再调会被当成“检查进行中”忽略。
                 updater.checkForUpdatesInBackground()
             }
@@ -119,7 +119,7 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate, SPUUpdaterDelegate
         pendingInstall = nil
         idleTimer?.invalidate()
         idleTimer = nil
-        DiagnosticsLog.shared.add("自动更新：空闲，静默安装并重启")
+        DiagnosticsLog.shared.add("自动更新：空闲，静默安装并重启", category: .app)
         install()
     }
 

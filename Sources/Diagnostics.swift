@@ -1,14 +1,20 @@
 import SwiftUI
 import os
 
-/// 一键改写的运行记录：最近 250 条，只在内存里，退出即清空；同样的内容写进系统日志供开发调试。
+/// 运行记录：最近 250 条显示在「诊断日志」窗口里；同样的内容写进日志文件（见 FileLog，重启后还在）和系统日志。
 /// 只记状态（收到快捷键、复制是否完成、HTTP 状态、耗时、粘贴是否确认），不记原文、结果和密钥。
 @MainActor
 @Observable
 final class DiagnosticsLog {
     static let shared = DiagnosticsLog()
 
-    enum Level { case info, warning, error }
+    enum Level {
+        case info, warning, error
+        /// 日志行里的标记
+        var tag: String { self == .info ? "" : self == .warning ? "[注意] " : "[错误] " }
+    }
+    /// 日志文件里的分类：改写；划词和翻译；启动、退出、更新、快捷键。
+    enum Category: String { case polish, translate, app }
 
     struct Entry: Identifiable {
         let id = UUID()
@@ -25,9 +31,10 @@ final class DiagnosticsLog {
         return f
     }()
 
-    func add(_ message: String, _ level: Level = .info) {
+    func add(_ message: String, _ level: Level = .info, category: Category = .polish) {
         entries.append(Entry(date: Date(), level: level, message: message))
         if entries.count > 250 { entries.removeFirst(entries.count - 250) }
+        FileLog.write(message, category: category, level: level)
         switch level {
         case .info: logger.info("\(message, privacy: .public)")
         case .warning: logger.warning("\(message, privacy: .public)")
@@ -40,7 +47,7 @@ final class DiagnosticsLog {
     func time(_ entry: Entry) -> String { formatter.string(from: entry.date) }
 
     var text: String {
-        entries.map { "\(time($0)) \($0.level == .info ? "" : $0.level == .warning ? "[注意] " : "[错误] ")\($0.message)" }
+        entries.map { "\(time($0)) \($0.level.tag)\($0.message)" }
             .joined(separator: "\n")
     }
 }
@@ -52,7 +59,7 @@ struct DiagnosticsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.gapS) {
             HStack {
-                Text("一键改写的最近 \(log.entries.count) 条记录（最多 250 条，退出后清空；不含原文、结果和密钥）")
+                Text("最近 \(log.entries.count) 条记录（这里最多显示 250 条；完整记录在日志文件里，只存在本机，不含原文、结果和密钥）")
                     .font(Theme.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -62,12 +69,15 @@ struct DiagnosticsView: View {
                     copied = true
                 }
                 .disabled(log.entries.isEmpty)
+                if let directory = FileLog.directory {
+                    Button("打开日志文件夹") { NSWorkspace.shared.open(directory) }
+                }
                 Button("清空") { log.clear() }
                     .disabled(log.entries.isEmpty)
             }
             if log.entries.isEmpty {
                 EmptyState(title: "还没有记录",
-                           detail: "在输入框里按「改写当前输入框」的快捷键（默认 \(HotKeyAction.polishField.defaultShortcut.display)），这里会显示每一步的结果。")
+                           detail: "改写、划词翻译的每一步结果会显示在这里。以前的记录在日志文件里。")
                     .background(RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface))
             } else {
                 ScrollViewReader { proxy in

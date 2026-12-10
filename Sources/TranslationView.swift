@@ -156,6 +156,7 @@ final class TranslationModel {
                     if Task.isCancelled || error is CancellationError { return }
                     missingLanguagePack = error as? LanguagePackMissing
                     errorMessage = error.localizedDescription
+                    DiagnosticsLog.shared.add("系统翻译失败：\(error.localizedDescription)", .error, category: .translate)
                     needsAPIKey = (error as? TranslateError)?.needsSetup ?? false
                     if let local = localDefinition { HistoryStore.shared.updateTranslation(text, translation: local) }
                 }
@@ -182,6 +183,7 @@ final class TranslationModel {
             } catch {
                 if Task.isCancelled { return }
                 errorMessage = error.localizedDescription
+                DiagnosticsLog.shared.add("翻译失败（\(Settings.provider.title)）：\(error.localizedDescription)", .error, category: .translate)
                 needsAPIKey = (error as? TranslateError)?.needsSetup ?? false
                 // AI 失败时，至少把系统词典的释义存进历史
                 if let local = localDefinition { HistoryStore.shared.updateTranslation(text, translation: local) }
