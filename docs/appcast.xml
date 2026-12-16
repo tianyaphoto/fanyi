@@ -3,6 +3,21 @@
     <channel>
         <title>Fanyi</title>
         <item>
+            <title>2.2.1</title>
+            <pubDate>Wed, 16 Dec 2026 13:29:29 +0800</pubDate>
+            <link>https://tianyaphoto.github.io/fanyi/</link>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>2.2.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>翻译神器 2.2.1</h3>
+<ul>
+  <li><b>修复输入框不能粘贴</b>：设置、翻译浮窗、剪贴板历史搜索框里能打字，但 ⌘V 粘贴、⌘C 拷贝、⌘A 全选、⌘Z 撤销没反应（2.1 起的问题），这次修好了。</li>
+  <li><b>窗口快捷键恢复</b>：⌘W 关闭窗口、⌘F 跳到搜索框、⌘, 打开设置又能用了。</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.2.1/Fanyi.zip" length="3437438" type="application/octet-stream" sparkle:edSignature="Tlrrg1YPwHZ0wIxhuqzgbjDY2s3xfTVFpUyqmmXQu4ceBxjQcpoG3WsGIz+0yE0lmkIsKYODH9y7BXW8uhErDw=="/>
+        </item>
+        <item>
             <title>2.2</title>
             <pubDate>Fri, 11 Dec 2026 00:39:03 +0800</pubDate>
             <link>https://tianyaphoto.github.io/fanyi/</link>
@@ -32,23 +47,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.1.1/Fanyi.zip" length="3348937" type="application/octet-stream" sparkle:edSignature="KpsVG3FKX72gOxFOtzO6fNa0Jaoob+cWKZYwG7YwbQuZPBmKlg6bkwsIyzYf2RncDvkPmC/vFx3ifYNBwUa2DQ=="/>
-        </item>
-        <item>
-            <title>2.1</title>
-            <pubDate>Sun, 29 Nov 2026 12:14:08 +0800</pubDate>
-            <link>https://tianyaphoto.github.io/fanyi/</link>
-            <sparkle:version>13</sparkle:version>
-            <sparkle:shortVersionString>2.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h3>翻译神器 2.1</h3>
-<ul>
-  <li><b>设置分页了</b>：窗口顶部一排图标——通用、翻译服务、改写、翻译、单词、快捷键，不用再在一长页里找。下次打开停在上次那页。「测试连接」挪到了「翻译服务」页。</li>
-  <li><b>Mac 的常用快捷键都能用了</b>：⌘W 关窗口、⌘M 最小化、⌘, 打开设置、⌘F 跳到搜索框；生词本、查词历史里选中一条按 Delete 删除（可撤销）。菜单里的快捷键改成和系统一样显示在右边。</li>
-  <li><b>生词本、查词历史</b>：搜索框和筛选挪进窗口顶部的工具栏，窗口会记住大小和位置。</li>
-  <li><b>全中文</b>：查词历史里的时间显示成「3 天前」，系统弹窗的按钮和更新窗口也是中文。</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.1/Fanyi.zip" length="3314355" type="application/octet-stream" sparkle:edSignature="WBJxtEsvXEnCyBo2b0k0ky8x3GwWO+zFQsMCFcOBTbZVU5g76/z1sjQmixZmoUDYzogzY7sgx4eBHyygYlnRCg=="/>
         </item>
     </channel>
 </rss>
