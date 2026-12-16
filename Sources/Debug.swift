@@ -392,6 +392,7 @@ enum SelfTest {
         let env = ProcessInfo.processInfo.environment
         Task {
             var ok = true
+            func check(_ condition: Bool, _ what: String) { print("\(condition ? "✓" : "✗") \(what)"); if !condition { ok = false } }
             switch name {
             case "anki":
                 let entries = [
@@ -476,15 +477,10 @@ enum SelfTest {
                 guard env["FANYI_DATA_DIR"] != nil else { print("必须给 FANYI_DATA_DIR"); ok = false; break }
                 @MainActor func press(_ code: Int, _ chars: String, _ flags: NSEvent.ModifierFlags = [], in window: NSWindow) async {
                     for type in [NSEvent.EventType.keyDown, .keyUp] {
-                        if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                                        windowNumber: window.windowNumber, context: nil, characters: chars,
-                                                        charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(code)) {
-                            NSApp.sendEvent(event)
-                        }
+                        if let event = keyEvent(type, chars, flags, code: code, in: window) { NSApp.sendEvent(event) }
                     }
                     try? await Task.sleep(for: .milliseconds(500))
                 }
-                func check(_ condition: Bool, _ what: String) { print("\(condition ? "✓" : "✗") \(what)"); if !condition { ok = false } }
                 // 菜单栏菜单里显示的快捷键（系统画在右边）
                 for action in HotKeyAction.allCases {
                     let shortcut = action.defaultShortcut, menu = shortcut.menuShortcut
@@ -501,8 +497,7 @@ enum SelfTest {
                 check(window.firstResponder is NSText && (window.firstResponder as? NSText)?.delegate is NSSearchField,
                       "⌘F 后焦点在搜索框（实际：\(String(describing: window.firstResponder.map { type(of: $0) })))")
                 // 把焦点交给列表，再按 ↓ 选中第一条、按 Delete 删除
-                func tables(_ v: NSView) -> [NSTableView] { (v as? NSTableView).map { [$0] } ?? v.subviews.flatMap(tables) }
-                if let table = window.contentView.flatMap({ tables($0).first }) { window.makeFirstResponder(table) }
+                if let table = window.contentView.flatMap({ descendants(of: $0, NSTableView.self).first }) { window.makeFirstResponder(table) }
                 await press(kVK_DownArrow, String(UnicodeScalar(NSDownArrowFunctionKey)!), .function, in: window)
                 await press(kVK_Delete, "\u{7f}", in: window)
                 check(VocabularyStore.shared.entries.count == before - 1, "Delete 删掉一条：\(before) → \(VocabularyStore.shared.entries.count)")
@@ -514,6 +509,38 @@ enum SelfTest {
                     await press(kVK_ANSI_Comma, ",", .command, in: history)
                     check(Windows.window("settings")?.isVisible == true, "⌘, 打开设置")
                 }
+            case "paste":
+                // 设置窗口输入框里的 ⌘V、⌘A + ⌘C（EditShortcuts 接，不靠主菜单）。
+                // 会写设置，只能在换了 bundle id 的副本里跑。FANYI_PASTE_REAL=1：不自己造按键，
+                // 等外面用 System Events 真按 ⌘V（屏幕要解锁），只查框里有没有粘进来。
+                guard Bundle.main.bundleIdentifier != "com.local.fanyi" else { print("只能在换了 bundle id 的副本里跑"); ok = false; break }
+                Windows.showSettings(tab: .service)
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard let window = Windows.window("settings"),
+                      let field = window.contentView.flatMap({ descendants(of: $0, NSTextField.self).first { $0.isEditable } })
+                else { print("没找到输入框"); ok = false; break }
+                window.makeFirstResponder(field)
+                let saved = NSPasteboard.general.string(forType: .string)
+                defer {
+                    NSPasteboard.general.clearContents()
+                    if let saved { NSPasteboard.general.setString(saved, forType: .string) }
+                }
+                @MainActor func press(_ chars: String) -> Bool { keyEvent(.keyDown, chars, .command, in: window).map(EditShortcuts.handle) ?? false }
+                var text: String { (window.firstResponder as? NSText)?.string ?? "" }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("sonnet-paste-test", forType: .string)
+                if env["FANYI_PASTE_REAL"] != nil {
+                    print("等待真按 ⌘V…")
+                    try? await Task.sleep(for: .seconds(5))
+                    check(text == "sonnet-paste-test", "真按 ⌘V 粘进「\(field.placeholderString ?? "")」（框里：\(text)）")
+                    break
+                }
+                check(press("v") && text == "sonnet-paste-test", "⌘V 粘进「\(field.placeholderString ?? "")」（框里：\(text)）")
+                NSPasteboard.general.clearContents()
+                check(press("a") && press("c") && NSPasteboard.general.string(forType: .string) == "sonnet-paste-test", "⌘A + ⌘C 拷出来")
+                check(!press("q"), "别的 ⌘ 键不接（⌘Q 不动）")
+                window.makeFirstResponder(nil)
+                check(!press("v"), "焦点不在文字框时不接")
             case "windowshot":
                 // 截任意窗口：FANYI_WINDOW=settings|vocabulary|history|library|review|diagnostics|onboarding，
                 // FANYI_APPEARANCE=dark|light，写到 FANYI_DATA_DIR 的 window-<名字>-<外观>.png
@@ -750,4 +777,18 @@ enum UsageStatsSelfTest {
         print(ok ? "全部通过" : "有失败")
         return ok
     }
+}
+
+/// 视图树里所有某类控件（自测用）。
+@MainActor
+private func descendants<T: NSView>(of view: NSView, _ type: T.Type) -> [T] {
+    ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { descendants(of: $0, type) }
+}
+
+/// 造一个发给某个窗口的按键事件（自测用）。
+@MainActor
+private func keyEvent(_ type: NSEvent.EventType, _ chars: String, _ flags: NSEvent.ModifierFlags, code: Int = 0, in window: NSWindow) -> NSEvent? {
+    NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                     windowNumber: window.windowNumber, context: nil, characters: chars,
+                     charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(code))
 }

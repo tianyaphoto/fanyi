@@ -97,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Onboarding.prepare()
         Settings.registerDefaults()
         if !FanyiApp.isDevRun { APIKeyStore.migrateFromKeychain() }
-        ensureEditMenu()
+        EditShortcuts.install()
         Coordinator.shared.start()
         Updater.shared.start()
         UsageStats.shared.start()
@@ -108,63 +108,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         SessionLog.end()
-    }
-
-    /// 菜单栏 App 没有可见的主菜单，但窗口里的标准快捷键（⌘W 关闭、⌘, 设置、⌘C/⌘V、⌘F 搜索）
-    /// 都要靠主菜单里的菜单项才生效，所以自己建一份。故意不放 ⌘Q：这是常驻后台的工具，
-    /// 在设置窗口里顺手按 ⌘Q 把它整个退掉，划词和快捷键就悄悄失灵了；退出走菜单栏图标里的「退出翻译神器」。
-    private func ensureEditMenu() {
-        let main = NSMenu()
-
-        let app = NSMenu(title: "翻译神器")
-        app.addItem(withTitle: "关于翻译神器", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(.separator())
-        app.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",").target = self
-        app.addItem(.separator())
-        app.addItem(withTitle: "隐藏翻译神器", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-
-        let edit = NSMenu(title: "编辑")
-        edit.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
-        edit.addItem(.separator())
-        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        edit.addItem(.separator())
-        edit.addItem(withTitle: "查找", action: #selector(focusSearch), keyEquivalent: "f").target = self
-
-        let window = NSMenu(title: "窗口")
-        window.addItem(withTitle: "关闭", action: #selector(closeWindow), keyEquivalent: "w").target = self
-        window.addItem(withTitle: "最小化", action: #selector(minimizeWindow), keyEquivalent: "m").target = self
-
-        for menu in [app, edit, window] {
-            let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
-            item.submenu = menu
-            main.addItem(item)
-        }
-        NSApp.mainMenu = main
-    }
-
-    @MainActor @objc private func openSettings() { Windows.showSettings() }
-
-    /// 平时就是当前窗口；没有当前窗口时（例如锁屏下的自测）取最前面的那个带标题的窗口。
-    @MainActor private var targetWindow: NSWindow? {
-        NSApp.keyWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.styleMask.contains(.titled) && !$0.title.isEmpty }
-    }
-    @MainActor @objc private func closeWindow() { targetWindow?.performClose(nil) }
-    @MainActor @objc private func minimizeWindow() {
-        if let window = targetWindow, window.styleMask.contains(.miniaturizable) { window.performMiniaturize(nil) }
-    }
-
-    /// ⌘F：跳到当前窗口工具栏里的搜索框（系统不会自动把焦点交给 SwiftUI 放进工具栏的搜索框）。
-    @MainActor @objc private func focusSearch() {
-        guard let window = targetWindow else { return }
-        if let search = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first {
-            search.beginSearchInteraction()
-        } else if let field = window.toolbar?.items.compactMap({ $0.view as? NSSearchField }).first {
-            window.makeFirstResponder(field)
-        }
     }
 }
 
@@ -246,7 +189,7 @@ enum Windows {
             }
             // 建窗口前先翻到要显示的那页，窗口一开始就是那页的大小
             tabs.select(tab ?? SettingsTab(rawValue: UserDefaults.standard.string(forKey: SettingsTabsController.savedKey) ?? "") ?? .general)
-            let window = NSWindow(contentViewController: tabs)
+            let window = EditingWindow(contentViewController: tabs)
             window.styleMask = [.titled, .closable, .miniaturizable]
             window.toolbarStyle = .preference
             window.isReleasedWhenClosed = false
@@ -272,7 +215,7 @@ enum Windows {
         if windows[id] == nil {
             var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
             if resizable { style.insert(.resizable) }
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
+            let window = EditingWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
             window.title = title
             window.isReleasedWhenClosed = false
             let host = NSHostingController(rootView: content())
@@ -290,6 +233,63 @@ enum Windows {
         }
         NSApp.activate(ignoringOtherApps: true)
         windows[id]?.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// 文字框里的 ⌘X / ⌘C / ⌘V / ⌘A / ⌘Z / ⇧⌘Z：焦点在文字框里时直接交给它，所有窗口和浮窗都管。
+/// 不能靠自己建的主菜单：App 一到前台，SwiftUI 就把 NSApp.mainMenu 换成它自己的（没有「编辑」），
+/// 设置、翻译浮窗、剪贴板搜索的输入框能打字、⌘V 却粘不进去（2.1–2.2 的问题）。
+/// 焦点不在文字框（例如正在录快捷键）时不接，按键照常往下走。
+@MainActor
+enum EditShortcuts {
+    private static let actions: [String: Selector] = [
+        "x": #selector(NSText.cut(_:)), "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)),
+        "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:")),
+    ]
+
+    static func install() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated { handle(event) } ? nil : event
+        }
+    }
+
+    /// 接住了返回 true。
+    static func handle(_ event: NSEvent) -> Bool {
+        guard let text = (event.window ?? NSApp.keyWindow)?.firstResponder as? NSText else { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let action = flags == .command ? actions[key] : (flags == [.command, .shift] && key == "z" ? Selector(("redo:")) : nil)
+        guard let action else { return false }
+        return text.tryToPerform(action, with: nil)
+    }
+}
+
+/// 窗口自己接 ⌘W 关闭、⌘M 最小化、⌘H 隐藏、⌘, 设置、⌘F 跳到工具栏搜索框（同样不靠主菜单，原因见 EditShortcuts）。
+/// 故意不接 ⌘Q：常驻后台的工具，顺手按 ⌘Q 整个退掉，划词和快捷键就悄悄失灵了；退出走菜单栏图标。
+final class EditingWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        guard event.type == .keyDown,
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function]) == .command
+        else { return false }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "w": performClose(nil)
+        case "m": if styleMask.contains(.miniaturizable) { performMiniaturize(nil) }
+        case "h": NSApp.hide(nil)
+        case ",": Windows.showSettings()
+        case "f": focusSearch()
+        default: return false
+        }
+        return true
+    }
+
+    /// 系统不会自动把焦点交给 SwiftUI 放进工具栏的搜索框。
+    private func focusSearch() {
+        if let search = toolbar?.items.lazy.compactMap({ $0 as? NSSearchToolbarItem }).first {
+            search.beginSearchInteraction()
+        } else if let field = toolbar?.items.lazy.compactMap({ $0.view as? NSSearchField }).first {
+            makeFirstResponder(field)
+        }
     }
 }
 
