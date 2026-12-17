@@ -151,6 +151,8 @@ enum Translator {
         var image: ImageAttachment?
         /// 放在真正请求之前的示范对话（用户原文, 助手译文）
         var examples: [(String, String)] = []
+        /// 追问时此前的几轮问答（用户的话, 助手的回答），原样放在这次的消息之前
+        var history: [(String, String)] = []
     }
 
     /// 拼出系统提示和用户消息：铁律 + 模式规则 + 场景要求 + 术语表 / 资料片段 (+ 重翻时的纠正说明)。
@@ -193,12 +195,16 @@ enum Translator {
                        scene: TranslationScene? = nil, retrieval: Retrieval = .empty,
                        plan: TranslationPlan? = nil, correction: String? = nil,
                        memory: Bool = false) -> AsyncThrowingStream<String, Error> {
+        stream(makeRequest(text: text, context: context, image: image, scene: scene,
+                           retrieval: retrieval, plan: plan ?? TranslationPlan(text),
+                           correction: correction, memory: memory))
+    }
+
+    /// 发出一个拼好的请求，文字逐段流出；不再读取时取消请求。
+    static func stream(_ request: Request) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let request = makeRequest(text: text, context: context, image: image, scene: scene,
-                                              retrieval: retrieval, plan: plan ?? TranslationPlan(text),
-                                              correction: correction, memory: memory)
                     try await run(request) { continuation.yield($0) }
                     continuation.finish()
                 } catch {
@@ -242,11 +248,12 @@ enum Translator {
         }
     }
 
-    /// 示范对话展开成多轮消息（Claude 和 OpenAI 格式一样）。
-    private static func exampleMessages(_ input: Request) -> [[String: Any]] {
-        input.examples.flatMap { source, target in
-            [["role": "user", "content": "<text>\n\(source)\n</text>"],
-             ["role": "assistant", "content": target]] as [[String: Any]]
+    /// 这次消息之前的多轮消息：示范对话，然后是追问的历史（Claude 和 OpenAI 格式一样）。
+    private static func priorMessages(_ input: Request) -> [[String: Any]] {
+        let shots = input.examples.map { ("<text>\n\($0.0)\n</text>", $0.1) }
+        return (shots + input.history).flatMap { user, assistant in
+            [["role": "user", "content": user],
+             ["role": "assistant", "content": assistant]] as [[String: Any]]
         }
     }
 
@@ -281,7 +288,7 @@ enum Translator {
             "max_tokens": 16000,
             "stream": true,
             "system": input.system,
-            "messages": exampleMessages(input) + [["role": "user", "content": claudeContent(input)]],
+            "messages": priorMessages(input) + [["role": "user", "content": claudeContent(input)]],
         ]
         // 翻译是简单任务，用低 effort 换取速度；旧的 4.5 系列不支持该参数。
         if !model.contains("haiku-4") && !model.contains("sonnet-4-5") {
@@ -316,8 +323,8 @@ enum Translator {
             }
         case "message_delta":
             if let delta = event["delta"] as? [String: Any], let reason = delta["stop_reason"] as? String {
-                if reason == "refusal" { throw TranslateError(message: "模型拒绝了这段内容的翻译。") }
-                if reason == "max_tokens" { onText("\n\n（文本过长，译文已被截断）") }
+                if reason == "refusal" { throw TranslateError(message: "模型拒绝了这段内容。") }
+                if reason == "max_tokens" { onText("\n\n（内容过长，输出已被截断）") }
             }
         case "error":
             let message = (event["error"] as? [String: Any])?["message"] as? String ?? "未知错误"
@@ -352,7 +359,7 @@ enum Translator {
         let body: [String: Any] = [
             "model": model,
             "stream": true,
-            "messages": [["role": "system", "content": input.system]] + exampleMessages(input)
+            "messages": [["role": "system", "content": input.system]] + priorMessages(input)
                 + [["role": "user", "content": content]],
         ]
         var request = URLRequest(url: url)
@@ -372,7 +379,7 @@ enum Translator {
                 onText(chunk)
             }
             switch choice["finish_reason"] as? String {
-            case "length": onText("\n\n（文本过长，译文已被截断）")
+            case "length": onText("\n\n（内容过长，输出已被截断）")
             case "content_filter": throw TranslateError(message: "内容被服务方的安全过滤拦截。")
             default: break
             }
@@ -399,7 +406,7 @@ enum Translator {
             "anthropic_version": "bedrock-2023-05-31",
             "max_tokens": 8000,
             "system": input.system,
-            "messages": exampleMessages(input) + [["role": "user", "content": claudeContent(input)]],
+            "messages": priorMessages(input) + [["role": "user", "content": claudeContent(input)]],
         ]
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -460,6 +467,12 @@ enum Translator {
         // 「帮我写一封请假邮件」答成了「需要几个信息，先问第一个」）。老版本 claude 没有这个参数。
         if ClaudeCLI.supportsSafeMode(executable) { process.arguments?.append("--safe-mode") }
         // 图片只能通过 stream-json 格式的输入传给 claude -p。
+        // claude -p 只收一段输入：追问的历史拼在问题前面
+        var input = input
+        if !input.history.isEmpty {
+            let transcript = input.history.map { "用户：\($0.0)\n助手：\($0.1)\n\n" }.joined()
+            input.text = "此前的对话：\n\n\(transcript)用户现在问：\(input.text)"
+        }
         var stdinData = Data(input.text.utf8)
         if input.image != nil {
             process.arguments?.append(contentsOf: ["--input-format", "stream-json"])

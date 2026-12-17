@@ -65,7 +65,7 @@ final class KnowledgeStore {
     @ObservationIgnored private var chunks: [KnowledgeChunk] = []
     @ObservationIgnored private var index = SearchIndex(chunks: [])
 
-    @ObservationIgnored private let fileURL = AppPaths.support.appendingPathComponent("knowledge.json")
+    @ObservationIgnored private let fileURL = SelfTest.dataDirectory.appendingPathComponent("knowledge.json")
 
     private struct Saved: Codable {
         var documents: [KnowledgeDocument]

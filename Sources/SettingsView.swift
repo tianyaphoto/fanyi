@@ -35,7 +35,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return 560
         case .service: return 520
         case .polish: return 500
-        case .translate: return 700
+        case .translate: return 900
         case .learning: return 560
         case .shortcuts: return 420
         }
@@ -53,6 +53,7 @@ struct SettingsView: View {
     @AppStorage(UsageStats.enabledKey) private var usageStats = true
     @AppStorage(Settings.memoryAidKey) private var memoryAid = Settings.MemoryAid.off
     @AppStorage(Settings.screenshotVisionKey) private var screenshotVision = false
+    @AppStorage(Settings.chatEnabledKey) private var chatEnabled = false
     @AppStorage(ClipboardHistory.enabledKey) private var clipboardHistory = true
     @AppStorage(Settings.modelKey(for: .deepseek)) private var deepSeekModel = Settings.deepSeekModels[0]
     @AppStorage(Settings.bedrockGatewayAuthKey) private var gatewayAuth = Settings.GatewayAuth.apiKey
@@ -85,7 +86,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: tab.height)
+        // 小屏（13 寸笔记本）放不下最高的那页时按屏幕封顶，表单自己会滚动
+        .frame(width: 560, height: min(tab.height, (NSScreen.main?.visibleFrame.height ?? 900) - 110))
         .onAppear { apiKey = APIKeyStore.apiKey(for: provider) ?? "" }
         .onReceive(timer) { _ in
             guard tab == .general else { return }
@@ -198,6 +200,7 @@ struct SettingsView: View {
                 ForEach(PolishRules.Spelling.allCases) { Text($0.title).tag($0) }
             }
             Toggle("改写后弹出浮窗，显示改了哪里（可撤回、换语气）", isOn: $polishShowChanges)
+                .accessibilityIdentifier("polishShowChanges")
             instructionsEditor("中文译成英文时的额外要求", text: $translateInstructions,
                                placeholder: "例如：保留产品名 GrabPay 不翻译；称呼同事用名字")
             instructionsEditor("英文纠错润色时的额外要求", text: $polishInstructions,
@@ -234,11 +237,14 @@ struct SettingsView: View {
 
         Section("划词翻译") {
             Toggle("选中文字后显示翻译小图标", isOn: $selectionIcon)
+                .accessibilityIdentifier("selectionIcon")
             Toggle("增强取词：直接读取 Chrome、VS Code 等应用里的文字", isOn: $enhancedAccessibility)
+                .accessibilityIdentifier("enhancedAccessibility")
             Text("这类应用默认不提供文字内容。打开后会让它们开启辅助功能支持，这样不经过剪贴板也能取词，还能读到原句。它们可能因此略微变慢；如果窗口管理工具的动画变得异常，请关闭这一项并重启对应的应用。Google 文档的正文画在画布上，读不到，会自动改用拷贝取词（需要打开下面的兼容模式）。")
                 .font(Theme.caption)
                 .foregroundStyle(.secondary)
             Toggle("兼容模式：读取不到选中文字时执行一次拷贝", isOn: $copyFallback)
+                .accessibilityIdentifier("copyFallback")
             Text("优先触发应用的「拷贝」菜单项，没有时模拟 ⌘C，取词后会自动恢复剪贴板。")
                 .font(Theme.caption)
                 .foregroundStyle(.secondary)
@@ -246,7 +252,14 @@ struct SettingsView: View {
 
         Section("截图翻译") {
             Toggle("看图翻译：把截图直接发给模型", isOn: $screenshotVision)
+                .accessibilityIdentifier("screenshotVision")
             note("对表格、公式、手写体效果更好，但更慢、更费额度，截图本身会上传给所选的翻译服务。关闭时只在本机识别文字，再发送文字。使用自定义服务时，所选模型需要支持图片输入；DeepSeek 和通义千问不看图，仍按本机识别处理。")
+        }
+
+        Section("追问") {
+            Toggle("翻译后可以继续问 AI", isOn: $chatEnabled)
+                .accessibilityIdentifier("chatEnabled")
+            note("打开后，翻译浮窗底部多一个提问框：围绕这次翻译的内容接着问（例如这个缩写是什么、怎么用），可以连着问几轮。用上面选的大模型服务，每问一次会把原文、译文和前面的问答一起发过去，另算额度；系统翻译不能追问。对话不保存，翻译下一段文字时清空。聊着的时候点别处浮窗不会关，按 Esc 或点 × 关闭。")
         }
 
         Section("场景与资料库") {
@@ -273,6 +286,7 @@ struct SettingsView: View {
 
         Section("生词复习") {
             Toggle("每天提醒一次有生词该复习了", isOn: $reviewReminder)
+                .accessibilityIdentifier("reviewReminder")
             HStack {
                 Text("每天从生词本抽 \(VocabularyStore.dailyLimit) 个到期的词：先看原句回想，再翻开看释义。")
                     .font(Theme.caption)
@@ -285,6 +299,7 @@ struct SettingsView: View {
 
         Section("查词历史") {
             Toggle("记录查词历史", isOn: $historyEnabled)
+                .accessibilityIdentifier("historyEnabled")
             note("重复查询同一个词时会提示次数，方便发现该收藏的生词。历史只保存在本机。")
         }
     }
@@ -316,6 +331,7 @@ struct SettingsView: View {
     private var generalPage: some View {
         Section("启动") {
             Toggle("登录时自动启动", isOn: $launchAtLogin)
+                .accessibilityIdentifier("launchAtLogin")
                 .onChange(of: launchAtLogin) { _, enabled in
                     do {
                         if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -334,12 +350,14 @@ struct SettingsView: View {
 
         Section("剪贴板历史") {
             Toggle("记录最近 \(ClipboardHistory.limit) 条复制的文字", isOn: $clipboardHistory)
+                .accessibilityIdentifier("clipboardHistory")
                 .onChange(of: clipboardHistory) { _, on in if !on { ClipboardHistory.shared.clear() } }
             note("按「剪贴板历史」（默认 \(HotKeyAction.clipboardHistory.defaultShortcut.display)）弹出列表，可以搜索；点一条（或回车）会把它放回剪贴板第一条，并粘贴到当前输入框。只保存在内存里，退出即清空；密码管理器标记为隐藏的内容不记录。关闭时会清空已有记录。")
         }
 
         Section("隐私") {
             Toggle("发送匿名使用统计和闪退报告", isOn: $usageStats)
+                .accessibilityIdentifier("usageStats")
                 .onChange(of: usageStats) { _, on in if on { Task { await UsageStats.shared.skipExistingCrashes() } } }
             note("帮作者知道每天有多少人在用、哪里出了问题。每天最多一条：日期、版本、macOS 大版本、用的哪种翻译服务、翻译和改写各成功 / 失败几次、近 7 天用了几天；闪退后下次启动多一条：版本、系统版本、异常类型和出错位置（翻译神器自己的函数地址、系统库的函数名）。不含原文、译文、API Key、文件路径和任何设备编号；服务器不保存 IP，只按网络粗略记国家。关掉后两样都不发，关着期间的也不会事后补发。")
         }

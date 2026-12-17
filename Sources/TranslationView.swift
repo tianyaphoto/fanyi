@@ -66,6 +66,12 @@ final class TranslationModel {
     /// 正在朗读原文
     var isSpeaking = false
 
+    /// 翻译后的追问（见 Chat.swift）：每翻译一段新文字就清空
+    var chat: [ChatTurn] = []
+    var chatInput = ""
+    var chatLoading = false
+    @ObservationIgnored var chatTask: Task<Void, Never>?
+
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private let speaker = AVSpeechSynthesizer()
     @ObservationIgnored private let speechDelegate = SpeechDelegate()
@@ -112,6 +118,7 @@ final class TranslationModel {
         let text = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || capture.image != nil else { return }
         cancel()
+        clearChat()
         if !isRetry { targetOverride = nil }
         lastCapture = capture
         fromImage = capture.image != nil
@@ -214,6 +221,7 @@ final class TranslationModel {
     }
 
     private func reset() {
+        clearChat()
         source = ""
         lastCapture = nil
         fromImage = false
@@ -241,6 +249,7 @@ final class TranslationModel {
         task?.cancel()
         task = nil
         isLoading = false
+        stopChat()
         stopSpeaking()
     }
 
@@ -329,6 +338,8 @@ private func paragraphs(_ text: String) -> [String] {
 struct TranslationView: View {
     @Bindable var model: TranslationModel
     var onClose: () -> Void
+    /// 浮窗里开始有对话了（小浮窗要加高才放得下）
+    var onChatStart: () -> Void = {}
 
     @FocusState private var inputFocused: Bool
     @State private var showFullLocal = false
@@ -351,29 +362,37 @@ struct TranslationView: View {
                 repeatHint
             }
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.gapM) {
-                    if model.isLong && !canShowBilingual {
-                        sourceSection
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.gapM) {
+                        if model.isLong && !canShowBilingual {
+                            sourceSection
+                        }
+                        if let local = model.localDefinition {
+                            localSection(local)
+                        }
+                        aiSection
+                        if let memory = model.memoryText, !memory.isEmpty {
+                            memorySection(memory)
+                        }
+                        if let error = model.errorMessage {
+                            messageSection(error)
+                        }
+                        if model.inputMode && model.source.isEmpty && model.errorMessage == nil {
+                            Text("输入单词或句子后按 ↩ 翻译，⌥↩ 换行。")
+                                .font(Theme.body)
+                                .foregroundStyle(.secondary)
+                        }
+                        ChatTranscript(model: model)
                     }
-                    if let local = model.localDefinition {
-                        localSection(local)
-                    }
-                    aiSection
-                    if let memory = model.memoryText, !memory.isEmpty {
-                        memorySection(memory)
-                    }
-                    if let error = model.errorMessage {
-                        messageSection(error)
-                    }
-                    if model.inputMode && model.source.isEmpty && model.errorMessage == nil {
-                        Text("输入单词或句子后按 ↩ 翻译，⌥↩ 换行。")
-                            .font(Theme.body)
-                            .foregroundStyle(.secondary)
-                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ChatScrollDriver(model: model, proxy: proxy, onChatStart: onChatStart))
+            }
+            if model.canChat {
+                Divider()
+                ChatInputBar(model: model, onClose: onClose)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -861,7 +880,7 @@ struct TranslationView: View {
 }
 
 /// 多行文字逐行渲染（空行变成段落间距），每行可选中。
-private struct LineStack: View {
+struct LineStack: View {
     let text: String
     let font: Font
     let color: Color

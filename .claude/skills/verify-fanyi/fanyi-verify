@@ -1,0 +1,133 @@
+#!/bin/bash
+# 翻译神器（Fanyi）的验证工具：起一份和正在用的 App 隔离的副本，用真实鼠标键盘操作它，留截图和状态当证据。
+# 用法见同目录 SKILL.md。运行目录默认 /tmp/fanyi-verify（FANYI_VERIFY_RUN 可改），证据在它下面的 evidence/。
+set -euo pipefail
+SKILL="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$SKILL/../../.." && pwd)"
+RUN="${FANYI_VERIFY_RUN:-/tmp/fanyi-verify}"
+APP="$RUN/FanyiVerify.app"
+BUNDLE=com.local.fanyi.verify
+INPUT="$RUN/input"
+EVIDENCE="$RUN/evidence"
+AX="$RUN/axdrive"
+
+pid() { [[ -f "$RUN/pid" ]] && kill -0 "$(cat "$RUN/pid")" 2>/dev/null && cat "$RUN/pid" || { echo "没有在跑的验证实例，先 launch" >&2; exit 1; }; }
+locked() { [[ "$(ioreg -n Root -d1 -a | plutil -extract IOConsoleLocked raw - 2>/dev/null)" == "true" ]]; }
+
+stop() {
+  if [[ -f "$RUN/pid" ]]; then
+    kill "$(cat "$RUN/pid")" 2>/dev/null || true
+    rm -f "$RUN/pid"
+  fi
+}
+
+case "${1:-}" in
+build)
+  # 编译当前代码，做一份换了 bundle id 的副本。副本的设置从空的开始（App 自己的默认值），
+  # 只把正在用的翻译服务那几项（选了哪个服务、模型、地址、请求头）拷过去；其余由用例用 set 明说
+  mkdir -p "$RUN" "$EVIDENCE"
+  (cd "$REPO" && ./build.sh >/dev/null)
+  stop
+  rm -rf "$APP"
+  cp -R "$REPO/build/Build/Products/Release/Fanyi.app" "$APP"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE" "$APP/Contents/Info.plist"
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+  defaults delete "$BUNDLE" >/dev/null 2>&1 || true
+  defaults export com.local.fanyi - 2>/dev/null | python3 -c '
+import plistlib, re, sys
+try: settings = plistlib.loads(sys.stdin.buffer.read())
+except Exception: settings = {}
+keep = {k: v for k, v in settings.items() if re.search(r"provider|model|baseurl|headers|region|clipath|auth", k, re.I)}
+sys.stdout.buffer.write(plistlib.dumps(keep))' | defaults import "$BUNDLE" -
+  [[ "$AX" -nt "$SKILL/axdrive.swift" ]] || swiftc -O -o "$AX" "$SKILL/axdrive.swift"
+  echo "副本：${APP}"
+  ;;
+set)
+  # set <键> <值>：改副本的设置（不碰正在用的那份），例如 set chatEnabled -bool true
+  shift; defaults write "$BUNDLE" "$@"
+  ;;
+launch)
+  # launch <popup|input|settings|vocabulary|history|library|review|diagnostics> [选项]
+  #   popup：--source 原文 [--context 原句] [--result 假译文（给了就不调翻译服务）]
+  #   settings：--tab general|service|polish|translate|learning|shortcuts
+  #   --env 名=值 可多次（如 FANYI_PROVIDER=apple）
+  [[ -x "$APP/Contents/MacOS/Fanyi" && -x "$AX" ]] || { echo "先跑 build" >&2; exit 1; }
+  locked && { echo "屏幕锁着：真实鼠标键盘和截图都用不了，解锁后再跑" >&2; exit 1; }
+  surface="${2:?要给界面名}"; shift 2
+  stop
+  rm -rf "$INPUT"; mkdir -p "$INPUT" "$RUN/data"
+  extra=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --source) printf '%s' "$2" > "$INPUT/source.txt";;
+      --context) printf '%s' "$2" > "$INPUT/context.txt";;
+      --result) printf '%s' "$2" > "$INPUT/result.txt";;
+      --tab) extra+=("FANYI_SETTINGS_TAB=$2");;
+      --env) extra+=("$2");;
+      *) echo "不认识的选项 $1" >&2; exit 1;;
+    esac
+    shift 2
+  done
+  env ${extra[@]+"${extra[@]}"} FANYI_VERIFY="$surface" FANYI_VERIFY_DIR="$INPUT" FANYI_DATA_DIR="$RUN/data" \
+    "$APP/Contents/MacOS/Fanyi" > "$RUN/app.log" 2>&1 &
+  echo $! > "$RUN/pid"
+  for _ in $(seq 1 50); do grep -q "verify ready" "$RUN/app.log" 2>/dev/null && break; sleep 0.2; done
+  grep -q "verify ready" "$RUN/app.log" || { echo "没起来：" >&2; cat "$RUN/app.log" >&2; exit 1; }
+  sleep 1
+  echo "已启动 ${surface}，pid $(cat "$RUN/pid")"
+  ;;
+doctor)
+  # 只读体检：这份实例值不值得驱动
+  ok=0
+  check() { local title="$1"; shift; if "$@" >/dev/null 2>&1; then echo "✓ $title"; else echo "✗ $title"; ok=1; fi; }
+  unlocked() { ! locked; }
+  right_bundle() { [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" == "$BUNDLE" ]]; }
+  fresh() { [[ -x "$APP/Contents/MacOS/Fanyi" && -z "$(find "$REPO/Sources" "$REPO/Resources" "$REPO/project.yml" -newer "$APP/Contents/MacOS/Fanyi" -print -quit)" ]]; }
+  ours() { ps -p "$(cat "$RUN/pid")" -o command= | grep -q "$APP"; }
+  readable() { [[ -n "$("$AX" frame "$(cat "$RUN/pid")")" ]]; }
+  check "屏幕没锁" unlocked
+  check "副本存在，bundle id 是 $BUNDLE" right_bundle
+  check "副本比源码新（改了代码要重新 build）" fresh
+  check "验证实例在跑，而且是我们起的那个" ours
+  check "驱动工具能读到它的窗口（终端有辅助功能权限）" readable
+  [[ -f "$INPUT/state.json" ]] && echo "  浮窗状态：$(cut -c1-200 "$INPUT/state.json")"
+  echo "  翻译服务：$(defaults read "$BUNDLE" provider 2>/dev/null || echo 未设置)；追问开关：$(defaults read "$BUNDLE" chatEnabled 2>/dev/null || echo 0)"
+  exit $ok
+  ;;
+tree|text|frame) "$AX" "$1" "$(pid)";;
+click) "$AX" click "$(pid)" "${2:?要给元素上的文字}"; sleep 0.4;;
+get)
+  # get <键>：读副本的设置（开关有没有真的写进去）
+  defaults read "$BUNDLE" "${2:?要给键}"
+  ;;
+click-at) "$AX" click-at "$2" "$3"; sleep 0.4;;
+type) "$AX" type "${2:?要给文字}"; sleep 0.3;;
+key) "$AX" key "${2:?要给按键，如 return、escape、cmd+v}"; sleep 0.3;;
+state)
+  # 浮窗的内部状态（App 一变就写）：和截图互相印证用
+  cat "$INPUT/state.json"; echo
+  ;;
+wait)
+  # wait <state.json 里的 jq 条件> [秒]：等到条件成立，例如 wait '.loading == false and .result != ""' 60
+  for _ in $(seq 1 $(( ${3:-60} * 5 ))); do
+    jq -e "$2" "$INPUT/state.json" >/dev/null 2>&1 && exit 0; sleep 0.2
+  done
+  echo "等了 ${3:-60} 秒条件还没成立：$2" >&2; cat "$INPUT/state.json" >&2; exit 1
+  ;;
+shot)
+  # shot <名字>：截验证实例的窗口（真实屏幕），连同当时的状态和可见文字一起存进 evidence/
+  name="${2:?要给名字}"; mkdir -p "$EVIDENCE"
+  screencapture -x -R "$("$AX" frame "$(pid)")" "$EVIDENCE/$name.png"
+  "$AX" text "$(pid)" > "$EVIDENCE/$name.text.txt" || true
+  [[ -f "$INPUT/state.json" ]] && cp "$INPUT/state.json" "$EVIDENCE/$name.state.json"
+  echo "$EVIDENCE/$name.png"
+  ;;
+cleanup)
+  # 只收我们起的实例、副本和它的设置域；evidence/ 留着
+  stop
+  rm -rf "$APP" "$INPUT" "$RUN/data" "$AX" "$RUN/app.log"
+  defaults delete "$BUNDLE" >/dev/null 2>&1 || true
+  echo "已收掉。证据还在 $EVIDENCE"
+  ;;
+*) sed -n 2,4p "$0"; echo "命令：build | set | get | launch | doctor | tree | text | frame | click | click-at | type | key | state | wait | shot | cleanup"; exit 1;;
+esac

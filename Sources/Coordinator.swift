@@ -13,7 +13,29 @@ final class Coordinator {
     private let popup = PopupController()
     private var capturing = false
 
+    /// 划词出小图标、点别处收起小图标和浮窗。
+    private func startMonitor() {
+        monitor.onSelection = { [weak self] capture, point in
+            guard let self else { return }
+            self.icon.show(near: point) { [weak self] origin in
+                self?.popup.show(capture, near: origin)
+            }
+        }
+        monitor.onMouseDown = { [weak self] in
+            self?.icon.hide()
+            self?.popup.closeIfNotPinned()
+        }
+        monitor.onActivity = { [weak self] in self?.icon.hide() }
+        monitor.start()
+    }
+
     func start() {
+        if let surface = VerifyMode.surface {
+            // 和正式版同一套“点别处就关”的监听；不弹辅助功能授权、不注册快捷键
+            startMonitor()
+            VerifyMode.run(surface, popup: popup)
+            return
+        }
         if let name = SelfTest.name {
             SelfTest.run(name)
             return
@@ -43,18 +65,7 @@ final class Coordinator {
             AXIsProcessTrustedWithOptions(options)
         }
 
-        monitor.onSelection = { [weak self] capture, point in
-            guard let self else { return }
-            self.icon.show(near: point) { [weak self] origin in
-                self?.popup.show(capture, near: origin)
-            }
-        }
-        monitor.onMouseDown = { [weak self] in
-            self?.icon.hide()
-            self?.popup.closeIfNotPinned()
-        }
-        monitor.onActivity = { [weak self] in self?.icon.hide() }
-        monitor.start()
+        startMonitor()
 
         // 划词自测：在指定屏幕坐标模拟双击选词，看划词手势能不能读到文字（会出小图标）
         if let point = DragSelfTest.point {
@@ -358,6 +369,8 @@ final class PopupController {
     private let compactSize = NSSize(width: 420, height: 300)
     /// 整段、多段长文本的浮窗大小（会按屏幕缩小）
     private let largeSize = NSSize(width: 580, height: 560)
+    /// 开始追问后浮窗至少这么高
+    private let chatMinHeight: CGFloat = 480
 
     func show(_ capture: Capture, near point: NSPoint) {
         present(near: point, anchor: capture.anchor, large: TranslationModel.isLong(capture.text))
@@ -388,8 +401,22 @@ final class PopupController {
         panel.makeKeyAndOrderFront(nil)
     }
 
+    var isVisible: Bool { panel?.isVisible ?? false }
+
+    /// 点了别处：没固定、也没在追问时才关（聊到一半去别的窗口看一眼，对话还在）。
     func closeIfNotPinned() {
-        if !model.pinned { close() }
+        if !model.pinned && !model.chatActive { close() }
+    }
+
+    /// 开始追问时把小浮窗加高（顶边不动，往下长；下面不够就往上挪），放得下对话。
+    func growForChat() {
+        guard let panel, panel.isVisible, panel.frame.height < chatMinHeight else { return }
+        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame.insetBy(dx: 8, dy: 8) ?? panel.frame
+        var frame = panel.frame
+        let height = min(chatMinHeight, visible.height)
+        frame.origin.y = max(frame.maxY - height, visible.minY)
+        frame.size.height = height
+        panel.setFrame(frame, display: true, animate: true)
     }
 
     func close() {
@@ -459,7 +486,8 @@ final class PopupController {
         panel.minSize = NSSize(width: 320, height: 180)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.onEscape = { [weak self] in self?.close() }
-        let root = TranslationView(model: model, onClose: { [weak self] in self?.close() })
+        let root = TranslationView(model: model, onClose: { [weak self] in self?.close() },
+                                   onChatStart: { [weak self] in self?.growForChat() })
             .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))

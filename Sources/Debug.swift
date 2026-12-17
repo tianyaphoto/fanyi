@@ -16,10 +16,7 @@ enum DemoMode {
     }
 
     static func run(in dir: URL, popup: PopupController) {
-        func read(_ name: String) -> String? {
-            (try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8))?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        func read(_ name: String) -> String? { readTrimmed(name, in: dir) }
         let capture = Capture(text: read("source.txt") ?? "", context: read("context.txt"),
                               source: read("origin.txt").map { SourceInfo(appName: $0) })
         let screen = NSScreen.main?.visibleFrame ?? .zero
@@ -55,6 +52,7 @@ enum DemoMode {
                 try? await Task.sleep(for: .milliseconds(800))
                 try? popup.model.result.write(to: dir.appendingPathComponent("result-live.txt"), atomically: true, encoding: .utf8)
                 try? popup.model.scene.name.write(to: dir.appendingPathComponent("scene-live.txt"), atomically: true, encoding: .utf8)
+                await ask(read("ask.txt"), dir: dir, popup: popup)
                 popup.snapshot(to: dir.appendingPathComponent("snapshot.png"))
                 NSApp.terminate(nil)
             }
@@ -110,7 +108,33 @@ enum DemoMode {
         }
         popup.showDemo(capture, result: read("result.txt") ?? "", sceneID: read("scene.txt"),
                        near: NSPoint(x: screen.midX - 200, y: screen.midY + 200))
-        finish(dir: dir, popup: popup)
+        // chat.txt（要 FANYI_DEMO_CHAT=1）：假的追问，一行问一行答交替；最后多出的一行留在提问框里
+        if let lines = read("chat.txt")?.split(separator: "\n").map(String.init), popup.model.canChat {
+            popup.model.chat = stride(from: 0, to: lines.count - 1, by: 2).map {
+                ChatTurn(question: lines[$0], answer: lines[$0 + 1].replacingOccurrences(of: "\\n", with: "\n"))
+            }
+            popup.model.chatInput = lines.count % 2 == 1 ? lines[lines.count - 1] : ""
+            popup.growForChat()
+        }
+        Task {
+            await ask(read("ask.txt"), dir: dir, popup: popup)
+            finish(dir: dir, popup: popup)
+        }
+    }
+
+    /// ask.txt（要 FANYI_DEMO_CHAT=1）：对着浮窗里的译文真的追问，每行一问，问答写到 answer-live.txt。
+    private static func ask(_ questions: String?, dir: URL, popup: PopupController) async {
+        var answers: [String] = []
+        for question in (questions ?? "").split(separator: "\n") {
+            popup.model.chatInput = String(question)
+            popup.model.sendChat()
+            await popup.model.chatTask?.value
+            let last = popup.model.chat.last.flatMap { $0.question == question ? $0 : nil }
+            answers.append(last.map { "问：\($0.question)\n答：\($0.error.map { "【出错】" + $0 } ?? $0.answer)" } ?? "【没有发出去】\(question)")
+        }
+        guard !answers.isEmpty else { return }
+        try? answers.joined(separator: "\n\n").write(to: dir.appendingPathComponent("answer-live.txt"), atomically: true, encoding: .utf8)
+        try? await Task.sleep(for: .milliseconds(800))
     }
 
     /// 等界面画好；FANYI_DEMO_CLICK=pin 时先模拟点一下固定按钮并打印结果；然后截图退出。
@@ -378,10 +402,9 @@ enum ClipboardSelfTest {
 enum SelfTest {
     static var name: String? { ProcessInfo.processInfo.environment["FANYI_SELFTEST"] }
 
-    /// 生词本、历史的目录。自测时可以用 FANYI_DATA_DIR 指到临时目录。
+    /// 生词本、历史、资料库的目录。自测、验证时用 FANYI_DATA_DIR 指到临时目录（密钥文件不跟着走）。
     nonisolated static var dataDirectory: URL {
-        guard let custom = ProcessInfo.processInfo.environment["FANYI_DATA_DIR"],
-              ProcessInfo.processInfo.environment["FANYI_SELFTEST"] != nil else { return AppPaths.support }
+        guard let custom = ProcessInfo.processInfo.environment["FANYI_DATA_DIR"] else { return AppPaths.support }
         let dir = URL(fileURLWithPath: custom, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -547,22 +570,12 @@ enum SelfTest {
                 let which = env["FANYI_WINDOW"] ?? "settings"
                 let look = env["FANYI_APPEARANCE"] ?? "light"
                 NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
-                switch which {
-                case "vocabulary": Windows.showVocabulary()
-                case "history": Windows.showHistory()
-                case "library": Windows.showLibrary()
-                case "review": Windows.showReview()
-                case "diagnostics": Windows.showDiagnostics()
-                case "onboarding": Windows.showOnboarding(step: Int(env["FANYI_ONBOARDING_STEP"] ?? "1") ?? 1)
-                default:
-                    let page = env["FANYI_SETTINGS_TAB"].flatMap(SettingsTab.init(rawValue:)) ?? .general
-                    // FANYI_SETTINGS_SWITCH=1：先开「通用」再切过去，看切页后的样子
-                    if env["FANYI_SETTINGS_SWITCH"] != nil {
-                        Windows.showSettings(tab: .general)
-                        try? await Task.sleep(for: .milliseconds(800))
-                    }
-                    Windows.showSettings(tab: page)
+                // FANYI_SETTINGS_SWITCH=1：先开「通用」再切过去，看切页后的样子
+                if which == "settings", env["FANYI_SETTINGS_SWITCH"] != nil {
+                    Windows.showSettings(tab: .general)
+                    try? await Task.sleep(for: .milliseconds(800))
                 }
+                if !showWindow(named: which, env: env) { print("不认识的窗口：\(which)"); ok = false; break }
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window = Windows.window(which),
                    let frameView = window.contentView?.superview,
@@ -791,4 +804,98 @@ private func keyEvent(_ type: NSEvent.EventType, _ chars: String, _ flags: NSEve
     NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                      windowNumber: window.windowNumber, context: nil, characters: chars,
                      charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(code))
+}
+
+/// 验收用（.claude/skills/verify-fanyi）：打开一个界面后一直开着，等外面用真实的鼠标键盘去操作。
+///
+///     FANYI_VERIFY=popup|input|settings|vocabulary|history|library|review|diagnostics \
+///     FANYI_VERIFY_DIR=<目录> FANYI_DATA_DIR=<临时数据目录> <换了 bundle id 的副本>/Contents/MacOS/Fanyi
+///
+/// - 只能在换了 bundle id 的副本里跑（设置、生词本都写到副本自己的地方，不碰正在用的那份）。
+/// - popup：目录里放 source.txt（原文），可选 context.txt（原句）；有 result.txt 就显示它（不调翻译服务），没有就真的翻译。
+/// - settings：FANYI_SETTINGS_TAB 选分页。
+/// - 不注册快捷键、划不了词（副本没有辅助功能权限）；浮窗“点别处就关”用的是正式版同一套监听。
+/// - 浮窗状态一变就写到目录里的 state.json（0.1 秒看一次）；FANYI_VERIFY_SECONDS（默认 600）秒后自己退出。
+@MainActor
+enum VerifyMode {
+    static var surface: String? { ProcessInfo.processInfo.environment["FANYI_VERIFY"] }
+
+    private struct State: Encodable {
+        struct Turn: Encodable { let question: String; let answer: String; let error: String? }
+        let visible: Bool
+        let source: String
+        let result: String
+        let loading: Bool
+        let error: String?
+        let pinned: Bool
+        let favorited: Bool
+        let chatInput: String
+        let chatLoading: Bool
+        let chat: [Turn]
+    }
+
+    static func run(_ surface: String, popup: PopupController) {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let env = ProcessInfo.processInfo.environment
+        guard Bundle.main.bundleIdentifier != "com.local.fanyi" else { print("只能在换了 bundle id 的副本里跑"); exit(2) }
+        guard let path = env["FANYI_VERIFY_DIR"] else { print("必须给 FANYI_VERIFY_DIR"); exit(2) }
+        let dir = URL(fileURLWithPath: path, isDirectory: true)
+        func read(_ name: String) -> String? { readTrimmed(name, in: dir) }
+        let screen = NSScreen.main?.visibleFrame ?? .zero
+        switch surface {
+        case "popup":
+            let capture = Capture(text: read("source.txt") ?? "", context: read("context.txt"))
+            let point = NSPoint(x: screen.midX - 200, y: screen.midY + 200)
+            if let result = read("result.txt") {
+                popup.showDemo(capture, result: result, sceneID: nil, near: point)
+            } else {
+                popup.show(capture, near: point)
+            }
+        case "input": popup.showInput()
+        default:
+            guard showWindow(named: surface, env: env) else { print("不认识的界面：\(surface)"); exit(2) }
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        print("verify ready: \(surface) pid=\(ProcessInfo.processInfo.processIdentifier)")
+        let seconds = env["FANYI_VERIFY_SECONDS"].flatMap(Double.init) ?? 600
+        Task {
+            let deadline = Date().addingTimeInterval(seconds)
+            var written = Data()
+            while Date() < deadline {
+                let model = popup.model
+                let state = State(visible: popup.isVisible, source: model.source, result: model.result,
+                                  loading: model.isLoading, error: model.errorMessage, pinned: model.pinned,
+                                  favorited: model.isFavorited, chatInput: model.chatInput, chatLoading: model.chatLoading,
+                                  chat: model.chat.map { .init(question: $0.question, answer: $0.answer, error: $0.error) })
+                if let data = try? JSONEncoder().encode(state), data != written {
+                    try? data.write(to: dir.appendingPathComponent("state.json"), options: .atomic)
+                    written = data
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            exit(0)
+        }
+    }
+}
+
+/// 读目录里的一个文本文件（去掉首尾空白）；没有这个文件返回 nil。
+private func readTrimmed(_ name: String, in dir: URL) -> String? {
+    (try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8))?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// 按名字打开一个普通窗口（截图自测和验证模式共用）；不认识的名字返回 false。
+@MainActor
+private func showWindow(named name: String, env: [String: String]) -> Bool {
+    switch name {
+    case "settings": Windows.showSettings(tab: env["FANYI_SETTINGS_TAB"].flatMap(SettingsTab.init(rawValue:)) ?? .general)
+    case "vocabulary": Windows.showVocabulary()
+    case "history": Windows.showHistory()
+    case "library": Windows.showLibrary()
+    case "review": Windows.showReview()
+    case "diagnostics": Windows.showDiagnostics()
+    case "onboarding": Windows.showOnboarding(step: Int(env["FANYI_ONBOARDING_STEP"] ?? "1") ?? 1)
+    default: return false
+    }
+    return true
 }
