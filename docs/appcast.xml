@@ -3,6 +3,21 @@
     <channel>
         <title>Fanyi</title>
         <item>
+            <title>2.3</title>
+            <pubDate>Thu, 17 Dec 2026 23:09:01 +0800</pubDate>
+            <link>https://tianyaphoto.github.io/fanyi/</link>
+            <sparkle:version>17</sparkle:version>
+            <sparkle:shortVersionString>2.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>翻译神器 2.3</h3>
+<ul>
+  <li><b>翻译后可以继续问 AI</b>（默认关闭，在「设置 → 翻译 → 追问」里打开）：翻译浮窗底部多一个提问框，围绕这次翻译的内容接着问，例如翻译了 RTO，再问“RTO 一般怎么定”，可以连着问几轮。用你选的大模型服务；系统翻译不能追问。对话不保存，翻译下一段文字时清空。</li>
+  <li>聊着的时候点别处浮窗不会关，按 Esc 或点 × 关闭；回答出来前可以点停止。</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.3/Fanyi.zip" length="3525760" type="application/octet-stream" sparkle:edSignature="GpXeV2uvg+ZdDlL/dYgLzvPWGn8tvFuF8lt1+ibkO1h+192BU9WHT5tsQe929i57MQdh2Jf53e1Ziu4qZMZKBA=="/>
+        </item>
+        <item>
             <title>2.2.1</title>
             <pubDate>Wed, 16 Dec 2026 13:29:29 +0800</pubDate>
             <link>https://tianyaphoto.github.io/fanyi/</link>
@@ -30,23 +45,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.2/Fanyi.zip" length="3431151" type="application/octet-stream" sparkle:edSignature="8SQmSFAZUuhJmaIrTWpflrHrYXtPuU/KYbCMww7+ruv7AMz+lr4Wj68nG0ziVXDAX+uyyYsUAQVOiEZfZQAYAA=="/>
-        </item>
-        <item>
-            <title>2.1.1</title>
-            <pubDate>Thu, 10 Dec 2026 21:12:38 +0800</pubDate>
-            <link>https://tianyaphoto.github.io/fanyi/</link>
-            <sparkle:version>14</sparkle:version>
-            <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h3>翻译神器 2.1.1</h3>
-<ul>
-  <li><b>修复划词翻译偶尔闪退</b>：读剪贴板时和后台线程撞车会让 App 直接退出，这次修好了。</li>
-  <li><b>一键改写在更多输入框里能用了</b>：有些 App 的输入框全选后报的选区长度不准，以前会直接停下，现在照常复制、改写、粘回去。</li>
-  <li><b>上一次改写还没结束时再按快捷键</b>，会弹提示，不再像没反应。</li>
-  <li><b>本机诊断日志</b>：出问题时可以在「诊断日志」窗口点“打开日志文件夹”看记录（~/Library/Logs/Fanyi/）。日志只存在你的电脑上，不记原文、译文和密钥。</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.1.1/Fanyi.zip" length="3348937" type="application/octet-stream" sparkle:edSignature="KpsVG3FKX72gOxFOtzO6fNa0Jaoob+cWKZYwG7YwbQuZPBmKlg6bkwsIyzYf2RncDvkPmC/vFx3ifYNBwUa2DQ=="/>
         </item>
     </channel>
 </rss>
