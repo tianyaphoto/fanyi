@@ -105,6 +105,11 @@ struct PolishOutcome {
     var tone: PolishRules.Tone
     /// 改写当前输入框（可以撤回、换语气）；改写剪贴板时只显示对比
     var canReplace: Bool
+    /// 标题后面的说明：语气（自动选的注明按哪个应用）或动作名
+    var label: String? = nil
+    /// 用了哪些语境，例如「场景：邮件与聊天 · 用了 2 条术语」
+    var note: String? = nil
+    var job: PolishJob = .tone(.standard)
 }
 
 @MainActor
@@ -119,6 +124,7 @@ private struct PolishPanelView: View {
     var model: PolishPanelModel
     var onRevert: () -> Void
     var onTone: (PolishRules.Tone) -> Void
+    var onAction: (PolishAction) -> Void
     var onClose: () -> Void
 
     var body: some View {
@@ -141,6 +147,11 @@ private struct PolishPanelView: View {
                     .lineLimit(10)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if let note = outcome.note {
+                    Text(note)
+                        .font(Theme.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if outcome.canReplace {
                     HStack(spacing: 6) {
                         Button("撤回", action: onRevert)
@@ -148,12 +159,27 @@ private struct PolishPanelView: View {
                         Spacer(minLength: Theme.gapS)
                         ForEach(PolishRules.Tone.allCases) { tone in
                             Button(tone.title) { onTone(tone) }
-                                .buttonStyle(ChipStyle(active: tone == outcome.tone))
-                                .disabled(tone == outcome.tone)
+                                .buttonStyle(ChipStyle(active: outcome.job == .tone(tone)))
+                                .disabled(outcome.job == .tone(tone))
                         }
                     }
                     .disabled(model.busy)
                     .font(Theme.caption)
+                    let actions = Array(PolishActionStore.shared.actions.prefix(4))
+                    if !actions.isEmpty {
+                        HStack(spacing: 6) {
+                            Text("改成").foregroundStyle(.secondary)
+                            ForEach(actions) { action in
+                                Button(action.name) { onAction(action) }
+                                    .buttonStyle(ChipStyle(active: outcome.job.action?.id == action.id))
+                                    .disabled(outcome.job.action?.id == action.id)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .lineLimit(1)
+                        .disabled(model.busy)
+                        .font(Theme.caption)
+                    }
                     Text("再按一次改写快捷键，换下一种语气")
                         .font(Theme.caption)
                         .foregroundStyle(.tertiary)
@@ -170,7 +196,7 @@ private struct PolishPanelView: View {
 
     private var title: String {
         guard let outcome = model.outcome else { return "已改写" }
-        return outcome.tone == .standard ? "已改写" : "已改写 · \(outcome.tone.title)"
+        return outcome.label.map { "已改写 · \($0)" } ?? "已改写"
     }
 
     @ViewBuilder
@@ -303,6 +329,7 @@ final class PolishPanelController {
         let view = PolishPanelView(model: model,
                                    onRevert: { PolishCoordinator.shared.revert() },
                                    onTone: { PolishCoordinator.shared.retone($0) },
+                                   onAction: { PolishCoordinator.shared.rerun(.action($0)) },
                                    onClose: { [weak self] in self?.hide() })
         let host = ClickThroughHost(rootView: view)
         host.sizingOptions = [.preferredContentSize]

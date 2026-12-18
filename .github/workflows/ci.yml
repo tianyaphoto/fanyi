@@ -98,6 +98,11 @@ jobs:
           run_test env FANYI_SELFTEST=review FANYI_DATA_DIR="$data" "$BIN"
           rm -rf "$data"
 
+          echo "features: auto tone, polish context, actions, learning, reply and meeting prompts"
+          data="$(mktemp -d)"
+          run_test env FANYI_SELFTEST=features FANYI_DATA_DIR="$data" "$BIN"
+          rm -rf "$data"
+
           echo "anki: export against tests/anki-mock.py"
           python3 tests/anki-mock.py 8799 >"$RUNNER_TEMP/anki-mock.log" 2>&1 &
           mock_pid=$!

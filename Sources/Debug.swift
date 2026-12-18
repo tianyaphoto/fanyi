@@ -92,7 +92,10 @@ enum DemoMode {
             let marked = pieces.map { $0.kind == .same ? $0.text : $0.kind == .removed ? "[-\($0.text)-]" : "{+\($0.text)+}" }.joined()
             try? marked.write(to: dir.appendingPathComponent("diff.txt"), atomically: true, encoding: .utf8)
             PolishPanelController.shared.show(PolishOutcome(original: original, result: result, tone: tone,
-                                                            canReplace: read("replace") != "0"), anchor: nil, seconds: 30)
+                                                            canReplace: read("replace") != "0",
+                                                            label: tone == .standard ? nil : tone.title,
+                                                            note: read("note.txt"), job: .tone(tone)),
+                                              anchor: nil, seconds: 30)
             Task {
                 try? await Task.sleep(for: .milliseconds(1000))
                 PolishPanelController.shared.snapshot(to: dir.appendingPathComponent("polish.png"))
@@ -417,6 +420,9 @@ enum SelfTest {
             var ok = true
             func check(_ condition: Bool, _ what: String) { print("\(condition ? "✓" : "✗") \(what)"); if !condition { ok = false } }
             switch name {
+            case "features":
+                // 新功能里不碰窗口和网络的部分：自动语气、改写提示词、改写动作、用词习惯、会议纪要提示词。
+                ok = FeatureSelfTest.run() && ok
             case "anki":
                 let entries = [
                     VocabEntry(text: "redundant", translation: "adj. 多余的\n\(Translator.memoryMarker)\n拆开记：re + und",

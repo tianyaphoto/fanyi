@@ -32,6 +32,7 @@ struct FanyiApp: App {
 private struct MenuContent: View {
     private var shortcuts: ShortcutCenter { .shared }
     private var polish: PolishCoordinator { .shared }
+    private var meeting: MeetingCaptions { .shared }
     private var dueToday: Int { VocabularyStore.shared.todayQueue().count }
 
     var body: some View {
@@ -44,6 +45,15 @@ private struct MenuContent: View {
         }
         Button("撤回上次改写") { polish.revert() }
             .disabled(!polish.canRevert || polish.isRunning)
+        Menu("改写动作" + (shortcuts.display(for: .polishAction).map { "（\($0)）" } ?? "")) {
+            ForEach(PolishActionStore.shared.actions) { action in
+                Button(action.name) { PolishCoordinator.shared.runAction(action) }
+            }
+            Divider()
+            Button("编辑动作…") { Windows.showSettings(tab: .polish) }
+        }
+        item("回复助手", .reply) { ReplyAssistant.shared.start() }
+        item(meeting.running ? "结束会议字幕" : "会议实时字幕", .meeting) { MeetingCaptions.shared.toggle() }
         Divider()
         Text(shortcuts.display(for: .selection).map { "划词后点击小图标，或按 \($0) 翻译选中文字" } ?? "划词后点击小图标翻译选中文字")
         item("输入翻译", .input) { Coordinator.shared.showInput() }
@@ -60,6 +70,7 @@ private struct MenuContent: View {
             Text(LearningStats.menuLine)
             Button("查词历史") { Windows.showHistory() }
             Button("场景与资料库…") { Windows.showLibrary() }
+            Button("会议记录…") { Windows.showMeeting() }
             Divider()
             Button("复制上次改写结果") { polish.copyLastResult() }
                 .disabled(polish.lastResult == nil)
@@ -154,6 +165,22 @@ enum Windows {
         show(id: "library", title: "场景与资料库", size: NSSize(width: 820, height: 580), resizable: true) {
             LibraryView()
         }
+    }
+
+    static func showReplyAssistant() {
+        show(id: "reply", title: "回复助手", size: NSSize(width: 600, height: 680), resizable: true) {
+            ReplyAssistantView()
+        }
+    }
+
+    static func showMeeting() {
+        show(id: "meeting", title: "会议实时字幕", size: NSSize(width: 720, height: 640), resizable: true) {
+            MeetingView()
+        }
+    }
+
+    static func close(_ id: String) {
+        windows[id]?.orderOut(nil)
     }
 
     static func showDiagnostics() {

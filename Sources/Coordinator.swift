@@ -91,6 +91,9 @@ final class Coordinator {
         case .polishClipboard: PolishCoordinator.shared.polishClipboard()
         case .clipboardHistory: ClipboardPanelController.shared.toggle()
         case .ocrCopy: captureAndCopyText()
+        case .polishAction: PolishActionMenu.show()
+        case .reply: ReplyAssistant.shared.start()
+        case .meeting: MeetingCaptions.shared.toggle()
         }
     }
 
