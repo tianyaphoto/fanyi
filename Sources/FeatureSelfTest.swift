@@ -43,7 +43,7 @@ enum FeatureSelfTest {
         check(casual.examples.isEmpty, "换语气时不放标准语气的示范")
 
         // 3. 改写动作
-        let actions = PolishActionStore.defaults
+        let actions = PolishAction.defaults
         check(actions.count >= 5 && Set(actions.map(\.id)).count == actions.count, "内置动作齐全且 id 不重复")
         if let weekly = actions.first(where: { $0.id == "weekly" }) {
             let request = PolishService.request(for: "这周上线了理赔改版", job: .action(weekly), context: context)
