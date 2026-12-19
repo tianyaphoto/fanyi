@@ -80,14 +80,31 @@ struct Language: Hashable, Identifiable, Sendable {
 
 /// 用户设定的语言对：主要语言的文字译成另一种语言，另一种语言译成主要语言，其它语言一律译成主要语言。
 /// 默认是简体中文 ⇄ 英语，和以前的行为一致。
+///
+/// `reads` 是另外还要读的语言（三语模式，例如中文、英文之外再读印尼语和马来语）：这些语言的文字译成主要语言，
+/// 本地判断语言时也把它们算进去，印尼语、马来语就不会被当成英文。写出去（一键改写、回复助手）仍按语言对输出。
 struct LanguagePair: Equatable, Sendable {
     var primary: Language
     var secondary: Language
+    var reads: [Language] = []
 
     static let `default` = LanguagePair(primary: .chinese, secondary: .english)
+    /// 设置里「东南亚」一键选的读入语言
+    static let southeastAsia = ["id", "ms"]
 
-    var isDefault: Bool { self == .default }
-    var label: String { "\(primary.name) ⇄ \(secondary.name)" }
+    /// 中英互译（不看读入语言）：提示词里的中英示范按这个判断
+    var isDefault: Bool { primary == Self.default.primary && secondary == Self.default.secondary }
+    var label: String {
+        let base = "\(primary.name) ⇄ \(secondary.name)"
+        return reads.isEmpty ? base : base + " + " + reads.map(\.name).joined(separator: "、")
+    }
+
+    /// 本地判断语言时考虑的几种语言：语言对在前，读入语言在后，不重复。
+    var languages: [Language] {
+        var result: [Language] = []
+        for language in [primary, secondary] + reads where !result.contains(language) { result.append(language) }
+        return result
+    }
 
     /// 原文是 detected 语言时，默认译成什么。
     func target(for detected: Language?) -> Language {
@@ -144,7 +161,7 @@ enum LanguageDetector {
     static func detect(_ text: String, pair: LanguagePair) -> Language? {
         let profile = ScriptProfile(text)
         guard profile.total > 0 else { return nil }
-        let langs = pair.primary == pair.secondary ? [pair.primary] : [pair.primary, pair.secondary]
+        let langs = pair.languages
         let pairHasChinese = langs.contains { $0.isChinese }
 
         func score(_ lang: Language) -> Double {
@@ -166,8 +183,26 @@ enum LanguageDetector {
         let wideOnes = candidates.filter { $0.script == .han || $0.script == .japanese || $0.script == .hangul }
         if !wideOnes.isEmpty { candidates = wideOnes }
         if candidates.count == 1 { return candidates[0] }
-        if candidates.count > 1 { return recognize(text, among: candidates) ?? candidates[0] }
+        if candidates.count > 1 {
+            return recognize(text, among: candidates, preferring: [pair.primary, pair.secondary]) ?? candidates[0]
+        }
         return guess(text, profile: profile)
+    }
+
+    /// 同一种文字的几种候选（例如英语、印尼语、马来语）里挑一种。读入语言要系统识别得足够有把握才选，
+    /// 否则算语言对里的那种：短句、专有名词多的句子常常分不清，算成英语也一样译成主要语言。
+    static func recognize(_ text: String, among langs: [Language], preferring preferred: [Language]) -> Language? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = langs.map { NLLanguage(rawValue: $0.code) }
+        recognizer.processString(text)
+        let hypotheses = recognizer.languageHypotheses(withMaximum: langs.count)
+        func p(_ lang: Language) -> Double { hypotheses[NLLanguage(rawValue: lang.code)] ?? 0 }
+        guard let best = langs.max(by: { p($0) < p($1) }) else { return nil }
+        let pairOnes = langs.filter { preferred.contains($0) }
+        guard !preferred.contains(best), let bestPair = pairOnes.max(by: { p($0) < p($1) }) else { return best }
+        // 印尼语和马来语很像，系统常常把把握分给两者：按读入语言加起来算
+        let readMass = langs.filter { !preferred.contains($0) }.reduce(0) { $0 + p($1) }
+        return readMass >= 0.6 && readMass - p(bestPair) >= 0.2 ? best : bestPair
     }
 
     /// 系统语言识别，限定在给出的几种语言里。
@@ -239,10 +274,24 @@ extension Settings {
     static let primaryLanguageKey = "language.primary"
     static let secondaryLanguageKey = "language.secondary"
 
+    /// 还要读的语言（三语模式），逗号分隔的语言代码，例如 "id,ms"
+    static let readLanguagesKey = "language.reads"
+
     static var languagePair: LanguagePair {
         let defaults = UserDefaults.standard
         let primary = defaults.string(forKey: primaryLanguageKey).flatMap(Language.find) ?? .chinese
         let secondary = defaults.string(forKey: secondaryLanguageKey).flatMap(Language.find) ?? .english
-        return LanguagePair(primary: primary, secondary: secondary)
+        let reads = readLanguages(defaults.string(forKey: readLanguagesKey) ?? "", excluding: [primary, secondary])
+        return LanguagePair(primary: primary, secondary: secondary, reads: reads)
+    }
+
+    /// 解析读入语言：认不出的代码、和语言对重复的、重复出现的都去掉。
+    static func readLanguages(_ raw: String, excluding: [Language]) -> [Language] {
+        var result: [Language] = []
+        for code in raw.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "，" }) {
+            guard let language = Language.find(String(code)), !excluding.contains(language), !result.contains(language) else { continue }
+            result.append(language)
+        }
+        return result
     }
 }

@@ -114,12 +114,13 @@ final class TranslationModel {
     }
 
     /// - Parameter sceneID: 指定场景；为 nil 时按来源自动选择。
-    func translate(_ capture: Capture, isRetry: Bool = false, sceneID: String? = nil) {
+    /// - Parameter target: 新查询一开始就指定的目标语言（fanyi:// 链接、服务菜单用）；nil 表示按语言对自动决定。
+    func translate(_ capture: Capture, isRetry: Bool = false, sceneID: String? = nil, target: Language? = nil) {
         let text = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || capture.image != nil else { return }
         cancel()
         clearChat()
-        if !isRetry { targetOverride = nil }
+        if !isRetry { targetOverride = target }
         lastCapture = capture
         fromImage = capture.image != nil
         source = text

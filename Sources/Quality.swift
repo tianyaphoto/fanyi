@@ -170,9 +170,11 @@ extension Translator {
     static func translate(text: String, context: String? = nil, image: ImageAttachment? = nil,
                           scene: TranslationScene? = nil, retrieval: Retrieval = .empty,
                           pair: LanguagePair = Settings.languagePair, target: Language? = nil,
-                          memory: Bool = false,
+                          memory: Bool = false, passage: Bool = false,
                           onUpdate: (String, Int) -> Void = { _, _ in }) async throws -> Result {
-        let plan = TranslationPlan(text, pair: pair, target: target)
+        var plan = TranslationPlan(text, pair: pair, target: target)
+        // 整篇文档里的短标题也按句子翻，不出词典条目
+        if passage { plan.mode = .passage }
         let checked = image == nil && plan.mode == .passage
         // 「帮你记住」只给要学的外语单词：查自己母语（语言对的第一种）的词不需要
         let memory = memory && image == nil && plan.mode == .term && plan.source != plan.pair.primary
