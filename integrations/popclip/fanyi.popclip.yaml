@@ -1,0 +1,12 @@
+#popclip
+# 翻译神器的 PopClip 扩展：选中这几行（包括第一行 #popclip），PopClip 会提示安装。
+# 用的是 fanyi:// 链接，翻译神器要在运行。
+name: 翻译神器
+icon: symbol:character.bubble
+actions:
+- title: 翻译
+  icon: symbol:character.bubble
+  url: fanyi://translate?text=***
+- title: 改写成英文
+  icon: symbol:wand.and.stars
+  url: fanyi://polish?text=***

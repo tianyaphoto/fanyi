@@ -11,6 +11,7 @@ struct FanyiApp: App {
         || ProcessInfo.processInfo.environment["FANYI_AX_PROBE"] != nil
         || ProcessInfo.processInfo.environment["FANYI_SELFTEST"] != nil
         || ProcessInfo.processInfo.environment["FANYI_VERIFY"] != nil
+        || CommandLineTool.isActive
 
     /// 带任何 `FANYI_` 环境变量的运行（评测、自测、演示）：不写真实日志、不记不发使用统计。
     static let hasDevEnvironment = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("FANYI_") }
@@ -58,6 +59,7 @@ private struct MenuContent: View {
         Text(shortcuts.display(for: .selection).map { "划词后点击小图标，或按 \($0) 翻译选中文字" } ?? "划词后点击小图标翻译选中文字")
         item("输入翻译", .input) { Coordinator.shared.showInput() }
         item("截图翻译", .screenshot) { Coordinator.shared.captureAndTranslate() }
+        Button("整篇文档翻译…") { Windows.showDocument() }
         Divider()
         Menu("更多") {
             item("截图识别文字（只复制）", .ocrCopy) { Coordinator.shared.captureAndCopyText() }
@@ -104,6 +106,12 @@ private struct MenuContent: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // fanyi 命令行：不开菜单栏图标、不注册快捷键，跑完就退出
+        if CommandLineTool.isActive {
+            Settings.registerDefaults()
+            CommandLineTool.run()
+            return
+        }
         SessionLog.begin()
         MainThreadWatchdog.shared.start()
         Onboarding.prepare()
@@ -111,11 +119,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !FanyiApp.isDevRun { APIKeyStore.migrateFromKeychain() }
         EditShortcuts.install()
         Coordinator.shared.start()
+        if !FanyiApp.isDevRun {
+            Automation.installURLHandler()
+            Automation.installServices()
+        }
         Updater.shared.start()
         UsageStats.shared.start()
         if !FanyiApp.isDevRun, !Onboarding.showIfPending(), !Settings.provider.isConfigured {
             Windows.showSettings(tab: .service)
         }
+    }
+
+    /// fanyi:// 链接（另见 Automation.installURLHandler）
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard !CommandLineTool.isActive else { return }
+        for url in urls { MainActor.assumeIsolated { URLCommand.handle(url) } }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -170,6 +188,12 @@ enum Windows {
     static func showReplyAssistant() {
         show(id: "reply", title: "回复助手", size: NSSize(width: 600, height: 680), resizable: true) {
             ReplyAssistantView()
+        }
+    }
+
+    static func showDocument() {
+        show(id: "document", title: "整篇文档翻译", size: NSSize(width: 900, height: 640), resizable: true) {
+            DocumentTranslationView()
         }
     }
 

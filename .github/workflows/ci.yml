@@ -98,10 +98,21 @@ jobs:
           run_test env FANYI_SELFTEST=review FANYI_DATA_DIR="$data" "$BIN"
           rm -rf "$data"
 
-          echo "features: auto tone, polish context, actions, learning, reply and meeting prompts"
+          echo "features: polish, actions, learning, reply, meeting, links, CLI parsing, SEA languages, document translation"
           data="$(mktemp -d)"
           run_test env FANYI_SELFTEST=features FANYI_DATA_DIR="$data" "$BIN"
           rm -rf "$data"
+
+          echo "cli: usage, version, bad arguments, no service configured"
+          run_test "$BIN" --cli help > "$RUNNER_TEMP/cli-help.txt"
+          grep -q "fanyi doc" "$RUNNER_TEMP/cli-help.txt"
+          run_test "$BIN" --cli version
+          code=0; run_test "$BIN" --cli translate --to xx hello || code=$?
+          test "$code" -eq 2
+          code=0; run_test "$BIN" --cli translate hello </dev/null || code=$?
+          test "$code" -eq 1
+          code=0; run_test "$BIN" --cli doc "$RUNNER_TEMP/missing.pdf" || code=$?
+          test "$code" -eq 1
 
           echo "anki: export against tests/anki-mock.py"
           python3 tests/anki-mock.py 8799 >"$RUNNER_TEMP/anki-mock.log" 2>&1 &

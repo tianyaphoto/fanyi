@@ -97,6 +97,12 @@ final class Coordinator {
         }
     }
 
+    /// 翻译一段给定的文字（fanyi:// 链接、服务菜单）：浮窗出现在鼠标旁边。
+    func translateText(_ text: String, target: Language? = nil, source: SourceInfo? = nil) {
+        icon.hide()
+        popup.show(Capture(text: text, source: source), near: NSEvent.mouseLocation, target: target)
+    }
+
     // MARK: 输入翻译
 
     func showInput() {
@@ -236,7 +242,7 @@ final class Coordinator {
         let supported = (try? request.supportedRecognitionLanguages()) ?? []
         let pair = Settings.languagePair
         var result: [String] = ["en-US"]
-        for language in [pair.primary, pair.secondary] {
+        for language in pair.languages {
             let match = supported.first { $0 == language.code }
                 ?? (language.isChinese ? nil : supported.first { $0.hasPrefix(language.code + "-") })
             if let match, !result.contains(match) { result.append(match) }
@@ -375,10 +381,10 @@ final class PopupController {
     /// 开始追问后浮窗至少这么高
     private let chatMinHeight: CGFloat = 480
 
-    func show(_ capture: Capture, near point: NSPoint) {
+    func show(_ capture: Capture, near point: NSPoint, target: Language? = nil) {
         present(near: point, anchor: capture.anchor, large: TranslationModel.isLong(capture.text))
         model.inputMode = false
-        model.translate(capture)
+        model.translate(capture, target: target)
     }
 
     func showMessage(_ message: String, near point: NSPoint) {

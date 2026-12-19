@@ -32,7 +32,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// 每页的窗口高度：内容放得下就不滚动，切页时窗口跟着伸缩。
     var height: CGFloat {
         switch self {
-        case .general: return 560
+        case .general: return 760
         case .service: return 520
         case .polish: return 900
         case .translate: return 900
@@ -73,7 +73,10 @@ struct SettingsView: View {
     @AppStorage(MeetingCaptions.includeMicKey) private var meetingMic = false
     @AppStorage(Settings.primaryLanguageKey) private var primaryLanguage = Language.chinese.code
     @AppStorage(Settings.secondaryLanguageKey) private var secondaryLanguage = Language.english.code
+    @AppStorage(Settings.readLanguagesKey) private var readLanguages = ""
     @State private var testing = false
+    @State private var cliInstalled = CommandLineTool.installedURL
+    @State private var cliMessage: String?
     @State private var testResult: (ok: Bool, message: String)?
 
     @State private var apiKey = ""
@@ -298,6 +301,8 @@ struct SettingsView: View {
             if primaryLanguage == secondaryLanguage {
                 note("两种语言相同时，所有文字都译成\(Language.find(primaryLanguage)?.name ?? "")。")
             }
+            readLanguagesRow
+            note("三语模式：勾上的语言也译成主要语言，而且本地会认准是哪种语言（例如印尼语、马来语不再被当成英文，提示词和译文检查都按真实语言来）。写出去不变：一键改写、回复助手仍然输出英文。适合同时读印尼、马来西亚同事的消息和 OJK、BNM 监管文件。")
         }
 
         Section("划词翻译") {
@@ -420,6 +425,32 @@ struct SettingsView: View {
             note("按「剪贴板历史」（默认 \(HotKeyAction.clipboardHistory.defaultShortcut.display)）弹出列表，可以搜索；点一条（或回车）会把它放回剪贴板第一条，并粘贴到当前输入框。只保存在内存里，退出即清空；密码管理器标记为隐藏的内容不记录。关闭时会清空已有记录。")
         }
 
+        Section("命令行和其它入口") {
+            HStack {
+                if let cliInstalled {
+                    Text("fanyi 命令：\(cliInstalled.path)").font(Theme.caption).textSelection(.enabled)
+                } else {
+                    Text("fanyi 命令还没安装")
+                }
+                Spacer()
+                Button(cliInstalled == nil ? "安装 fanyi 命令" : "重新安装") {
+                    do {
+                        let installed = try CommandLineTool.install()
+                        cliInstalled = installed.url
+                        cliMessage = installed.needsPath
+                            ? "装在 ~/.local/bin。终端提示找不到 fanyi 时，运行一次：echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc，再开一个新终端。"
+                            : nil
+                    } catch {
+                        cliMessage = "安装失败：\(error.localizedDescription)"
+                    }
+                }
+                .accessibilityIdentifier("installCLI")
+            }
+            if let cliMessage { note(cliMessage) }
+            note("终端里：fanyi 这个需求下周上线（翻译）、pbpaste | fanyi polish（改写成英文）、fanyi polish --action weekly …（改写动作）、fanyi doc 合同.pdf（整篇文档对照）。Claude Code 和脚本也能这样调用你的术语表和改写规则。")
+            note("其它入口：任何 App 里选中文字 → 右键 → 服务 →「用翻译神器翻译」「用翻译神器改写成英文」；访达里选中文件 → 右键 → 服务 →「用翻译神器翻译整篇文档」。「快捷指令」App 里搜「翻译神器」有翻译和改写两个动作。链接：fanyi://translate?text=…&to=en、fanyi://polish?text=…&action=weekly，PopClip、Raycast 的现成配置在 GitHub 仓库的 integrations 文件夹。")
+        }
+
         Section("隐私") {
             Toggle("发送匿名使用统计和闪退报告", isOn: $usageStats)
                 .accessibilityIdentifier("usageStats")
@@ -496,6 +527,35 @@ struct SettingsView: View {
                         Text(placeholder).font(Theme.body).foregroundStyle(.tertiary).padding(9).allowsHitTesting(false)
                     }
                 }
+        }
+    }
+
+    private var readCodes: [String] {
+        let pair = [Language.find(primaryLanguage), Language.find(secondaryLanguage)].compactMap { $0 }
+        return Settings.readLanguages(readLanguages, excluding: pair).map(\.code)
+    }
+
+    private var readLanguagesRow: some View {
+        LabeledContent("还要读的语言") {
+            Menu {
+                ForEach(Language.all.filter { $0.code != primaryLanguage && $0.code != secondaryLanguage }) { language in
+                    Toggle(language.name, isOn: Binding(
+                        get: { readCodes.contains(language.code) },
+                        set: { on in
+                            var codes = readCodes.filter { $0 != language.code }
+                            if on { codes.append(language.code) }
+                            readLanguages = codes.joined(separator: ",")
+                        }))
+                }
+                Divider()
+                Button("东南亚：印尼语 + 马来语") { readLanguages = LanguagePair.southeastAsia.joined(separator: ",") }
+                Button("不读别的语言") { readLanguages = "" }
+            } label: {
+                let names = readCodes.compactMap { Language.find($0)?.name }
+                Text(names.isEmpty ? "无" : names.joined(separator: "、"))
+            }
+            .fixedSize()
+            .accessibilityIdentifier("readLanguages")
         }
     }
 
