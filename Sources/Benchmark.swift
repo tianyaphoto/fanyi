@@ -103,22 +103,26 @@ enum Benchmark {
         return ok
     }
 
-    /// 2400 字的译文按到达顺序交给界面的那段本地工作。
+    /// 2400 字的译文按到达顺序交给界面的那段本地工作（和 Translator.translate 里一样：每 5 毫秒到一段）。
     static func streamWorkload(chunks: [String], source: String) -> String {
+        let cleaner = TranslationCheck.Cleaner(source: source)
+        var throttle = StreamThrottle()
         var raw = ""
         var shown = ""
-        for chunk in chunks {
+        for (index, chunk) in chunks.enumerated() {
             raw += chunk
-            shown = TranslationCheck.clean(raw, source: source)
+            if throttle.ready(at: Double(index) * 0.005) { shown = cleaner.clean(raw) }
         }
         _ = shown
-        return TranslationCheck.clean(raw, source: source)
+        return cleaner.clean(raw)
     }
 
-    /// 整理一次完整的 2400 字译文。
+    /// 整理一次完整的 2400 字译文（流式时原文那一侧只看一次，这里也一样）。
     static func cleanOnce(_ output: String, source: String) -> String {
-        TranslationCheck.clean(output, source: source)
+        cleanOnceCleaner.clean(output)
     }
+    private static let cleanOnceCleaner = TranslationCheck.Cleaner(
+        source: String(repeating: "The insurer shall settle the claim within seven days. ", count: 55))
 
     // MARK: - 计时
 

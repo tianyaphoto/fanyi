@@ -43,8 +43,7 @@ private struct ScenesPane: View {
                 Spacer()
             }
             Text("翻译时根据当前 App、窗口标题和网址匹配下面各场景的关键词，例如在 Google 文档里自动用「文档」。浮窗左上角可以临时换场景，也可以记住「以后这个网站都用这个场景」。")
-                .font(Theme.caption)
-                .foregroundStyle(.secondary)
+                .style(Theme.caption, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(alignment: .top, spacing: Theme.gapM) {
@@ -124,8 +123,7 @@ private struct SceneEditor: View {
                 .overlay(alignment: .topLeading) {
                     if scene.instructions.isEmpty {
                         Text(scene.id == TranslationScene.generalID ? "通用场景只用基本规则，也可以在这里补充你的偏好。" : "例如：这是保险产品文档，保单、保费、理赔用行业标准译法……")
-                            .font(Theme.body)
-                            .foregroundStyle(.tertiary)
+                            .style(Theme.body, .tertiary)
                             .padding(11)
                             .allowsHitTesting(false)
                     }
@@ -175,8 +173,7 @@ private struct DocumentsPane: View {
                     .keyboardShortcut("o")
             }
             Text("把项目文档、产品说明、以前的译文放进来。翻译时会在本机检索出最相关的几段，连同命中的术语一起发给翻译服务作参考，让专有名词和说法跟你的资料一致。支持文本、Markdown、PDF、Word、RTF、HTML，可以直接拖文件或文件夹进来；Google 文档请先「文件 → 下载」成 Word 或纯文本，或者复制全文后用「粘贴文字」。")
-                .font(Theme.caption)
-                .foregroundStyle(.secondary)
+                .style(Theme.caption, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let error = store.lastError {
                 HStack {
@@ -241,8 +238,7 @@ private struct DocumentsPane: View {
             }
 
             Text("资料只保存在本机（~/Library/Application Support/Fanyi/knowledge.json）。检索出的片段会随翻译请求发给你选择的翻译服务。")
-                .font(Theme.caption)
-                .foregroundStyle(.tertiary)
+                .style(Theme.caption, .tertiary)
         }
         .padding(Theme.gapS)
         .sheet(isPresented: $showPaste) { PasteSheet() }
@@ -383,8 +379,7 @@ private struct GlossaryPane: View {
         VStack(alignment: .leading, spacing: Theme.gapM) {
             HStack {
                 Text("每行一条「原文 = 译文」。待翻译的文字里出现这些词时，必须按这里的译法翻译（中译英时反过来也生效）。")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("导入 CSV…") { importCSV() }

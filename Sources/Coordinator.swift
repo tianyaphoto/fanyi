@@ -148,8 +148,7 @@ final class Coordinator {
             Toast.shared.show("截图中没有识别到文字", style: .warning)
             return "截图中没有识别到文字"
         }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(trimmed, forType: .string)
+        NSPasteboard.general.copy(trimmed)
         let preview = trimmed.replacingOccurrences(of: "\n", with: " ")
         let message = "已复制识别出的 \(trimmed.count) 个字：\(preview.prefix(40))\(preview.count > 40 ? "…" : "")"
         Toast.shared.show(message)
@@ -318,7 +317,7 @@ final class IconPanelController {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         var origin = NSPoint(x: point.x + 10, y: point.y - size - 10)
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main {
+        if let screen = FloatingPanel.screen(containing: point) {
             let visible = screen.visibleFrame
             origin.x = min(max(origin.x, visible.minX), visible.maxX - size)
             origin.y = min(max(origin.y, visible.minY), visible.maxY - size)
@@ -343,37 +342,18 @@ final class IconPanelController {
     }
 
     private func makePanel() -> NSPanel {
-        let rect = NSRect(x: 0, y: 0, width: size, height: size)
-        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .popUpMenu
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = IconView(frame: rect)
+        let panel = FloatingPanel.make(size: NSSize(width: size, height: size), level: .popUpMenu, key: false)
+        panel.contentView = IconView(frame: NSRect(x: 0, y: 0, width: size, height: size))
         return panel
     }
 }
 
 // MARK: - 翻译浮窗
 
-/// 无边框浮窗：没有系统标题栏（标题栏会吃掉顶部按钮的点击，还会露出红黄绿三个按钮），圆角和阴影自己画。
-private final class PopupPanel: NSPanel {
-    var onEscape: (() -> Void)?
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onEscape?() }
-}
-
-/// 浮窗不是当前窗口时，第一次点击也直接交给按钮，而不是只用来激活窗口。
-private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
 @MainActor
 final class PopupController {
     let model = TranslationModel()
-    private var panel: PopupPanel?
+    private var panel: FloatingPanel?
     /// 单词、短句的浮窗大小
     private let compactSize = NSSize(width: 420, height: 300)
     /// 整段、多段长文本的浮窗大小（会按屏幕缩小）
@@ -397,8 +377,7 @@ final class PopupController {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if !(panel.isVisible && model.pinned) {
-            let mouse = NSEvent.mouseLocation
-            if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+            if let screen = FloatingPanel.screen(containing: NSEvent.mouseLocation) {
                 let visible = screen.visibleFrame
                 let size = compactSize
                 let origin = NSPoint(x: visible.midX - size.width / 2,
@@ -438,8 +417,7 @@ final class PopupController {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if !(panel.isVisible && model.pinned) {
-            let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main
-            let visible = (screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)).insetBy(dx: 8, dy: 8)
+            let visible = (FloatingPanel.screen(containing: point)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)).insetBy(dx: 8, dy: 8)
             var size = large ? largeSize : compactSize
             size.width = min(size.width, visible.width)
             size.height = min(size.height, visible.height * 0.75)
@@ -480,27 +458,19 @@ final class PopupController {
         return NSRect(x: edgeX, y: y, width: size.width, height: size.height)
     }
 
-    private func makePanel() -> PopupPanel {
-        let panel = PopupPanel(contentRect: NSRect(origin: .zero, size: compactSize),
-                               styleMask: [.borderless, .resizable, .nonactivatingPanel],
-                               backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+    /// 无边框浮窗：没有系统标题栏（标题栏会吃掉顶部按钮的点击，还会露出红黄绿三个按钮），圆角和阴影自己画。
+    private func makePanel() -> FloatingPanel {
+        let panel = FloatingPanel.make(size: compactSize, level: .floating, key: true, resizable: true)
         panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = true
-        panel.isReleasedWhenClosed = false
         panel.minSize = NSSize(width: 320, height: 180)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.onEscape = { [weak self] in self?.close() }
         let root = TranslationView(model: model, onClose: { [weak self] in self?.close() },
                                    onChatStart: { [weak self] in self?.growForChat() })
             .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
-        let host = FirstClickHostingView(rootView: root)
+        let host = FirstMouseHostingView(rootView: root)
         host.sizingOptions = []
         panel.contentView = host
         panel.setContentSize(compactSize)
@@ -533,8 +503,11 @@ extension PopupController {
         }
     }
 
+    /// 正开着的翻译浮窗（自测用）。
+    static var visiblePanel: NSWindow? { NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.frame.width > 100 } }
+
     func resizeForDemo(height: Double) {
-        guard let panel = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width > 100 }) else { return }
+        guard let panel = Self.visiblePanel else { return }
         var frame = panel.frame
         frame.origin.y -= height - frame.height
         frame.size.height = height
@@ -543,7 +516,7 @@ extension PopupController {
 
     /// 模拟在固定按钮的位置按下、松开鼠标（走窗口正常的事件分发，标题栏会不会吃掉点击也能测出来）。
     func clickPinForTesting() {
-        guard let panel = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width > 100 }) else { return }
+        guard let panel = Self.visiblePanel else { return }
         // 固定按钮在关闭按钮左边：右边距 8 + 一个按钮宽 26 + 半个按钮宽 13；纵向在顶部 10 + 按钮高的一半 12
         let point = NSPoint(x: panel.frame.width - 8 - 26 - 13, y: panel.frame.height - 10 - 12)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -556,10 +529,6 @@ extension PopupController {
 
     func snapshot(to url: URL) {
         // 连窗口边框一起截（标题栏按钮在 contentView 的上一层）
-        guard let window = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width > 100 }),
-              let view = window.contentView?.superview ?? window.contentView,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        (Self.visiblePanel?.contentView?.superview ?? Self.visiblePanel?.contentView)?.writePNG(to: url)
     }
 }

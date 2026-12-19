@@ -163,6 +163,26 @@ enum FeatureSelfTest {
         try? FileManager.default.removeItem(at: tmp)
         job.open(URL(fileURLWithPath: "/tmp/whatever.xlsx"))
         check(job.errorMessage?.contains("不支持") == true, "不支持的格式给出说明")
+
+        // 9. 重构后行为不变：术语匹配、译文整理、流式节奏、存取
+        let terms = [GlossaryEntry(source: "API", target: "接口"), GlossaryEntry(source: "理赔", target: "claims"),
+                     GlossaryEntry(source: "C++", target: "C 加加"), GlossaryEntry(source: " ", target: " ")]
+        let names = { (text: String) in KnowledgeStore.matchGlossary(terms, in: text).map(\.source) }
+        check(names("Call the api now") == ["API"] && names("a rapid fix").isEmpty, "术语表：英文按整词、不分大小写")
+        check(names("这笔理赔") == ["理赔"] && names("file the CLAIMS") == ["理赔"], "术语表：中文直接匹配，也匹配译文")
+        check(names("use C++.") == ["C++"] && names("接口和 API").first == "API", "术语表：带符号的词、同一段多个命中")
+        let messy = "译文：“**你好**”"
+        check(TranslationCheck.clean(messy, source: "Hello") == "你好", "整理译文：去掉前缀、引号、加粗")
+        check(TranslationCheck.clean("## 标题\n正文", source: "Title\nBody") == "标题\n正文"
+              && TranslationCheck.clean("## 标题", source: "## Title") == "## 标题", "整理译文：原文没有标题时才去掉 #")
+        var throttle = StreamThrottle()
+        check(throttle.ready(at: 1) && !throttle.ready(at: 1.01) && throttle.ready(at: 1.06), "流式输出最多每 50 毫秒刷新一次")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("fanyi-json-\(UUID().uuidString).json")
+        JSONStore.save(["a": 1], to: file)
+        check(JSONStore.load([String: Int].self, from: file) == ["a": 1], "JSON 文件存了能读回来")
+        try? FileManager.default.removeItem(at: file)
+        let merged = [PolishAction.defaults[0]].adding(missing: PolishAction.defaults)
+        check(merged.map(\.id) == PolishAction.defaults.map(\.id), "新版本的内置动作补进旧列表，不重复")
         return ok
     }
 }

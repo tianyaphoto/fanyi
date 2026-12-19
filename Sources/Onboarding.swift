@@ -128,8 +128,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: Theme.gapXS) {
                     Text(accessibilityGranted ? "「辅助功能」权限已打开" : "先打开「辅助功能」权限").font(Theme.bodyStrong)
                     Text("读取你选中的文字、把改好的结果粘贴回去，都靠这个权限。翻译神器不记录键盘输入。")
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -147,8 +146,7 @@ struct OnboardingView: View {
             .surface()
             if !accessibilityGranted {
                 Text("在系统设置的列表里把「翻译神器」的开关打开，这里会自动变成已打开。")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
             }
         }
     }
@@ -172,8 +170,7 @@ struct OnboardingView: View {
             engineRow(.deepseek, title: "DeepSeek（推荐，便宜，一两秒出结果）") {
                 VStack(alignment: .leading, spacing: Theme.gapS) {
                     Text("1. 打开 DeepSeek 开放平台，登录　2. 充值几块钱　3. 新建一个 API Key，粘贴到下面")
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
                         SecureField("sk-…", text: $deepSeekKey)
@@ -190,15 +187,13 @@ struct OnboardingView: View {
                         Text("正在找本机的 claude 命令…").font(Theme.caption).foregroundStyle(.secondary)
                     } else if let cliPath {
                         Text("找到了：\(cliPath)。用你的 Claude 账号额度，改写一段话通常 10–25 秒。")
-                            .font(Theme.caption)
-                            .foregroundStyle(.secondary)
+                            .style(Theme.caption, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         TextField("模型名，例如 haiku、sonnet", text: $cliModel)
                             .textFieldStyle(.roundedBorder)
                     } else {
                         Text("这台 Mac 上没找到 claude 命令。装好 Claude Code 并登录后再选这一项。")
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.repeated)
+                            .style(Theme.caption, Theme.repeated)
                     }
                 }
             }
@@ -206,8 +201,7 @@ struct OnboardingView: View {
                 Text(SystemTranslator.isSupported
                      ? "在本机完成，文字不发到网上。只能翻译，**不能改写**，也没有语境释义和术语表。"
                      : "系统翻译要 macOS 15 或更新，这台 Mac 用不了。")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -285,18 +279,15 @@ struct OnboardingView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .surface()
                     Text("以后在任何输入框里按 \(polishShortcut) 就是这个效果，原地替换，不会替你按发送。划词后按 \(translateShortcut) 翻译。")
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let failure {
                     Text(failure)
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.danger)
+                        .style(Theme.caption, Theme.danger)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("回到上一步检查 Key 或模型名，或者先点「开始使用」，以后在设置 → 翻译服务里点「测试连接」。")
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
@@ -305,8 +296,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("一键改写需要大模型。想用的时候，回到上一步选 DeepSeek 或 Claude Code，或者在设置 → 翻译服务里换。")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .surface()
             }

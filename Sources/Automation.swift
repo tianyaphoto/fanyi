@@ -5,26 +5,21 @@ import Carbon
 /// 和浮窗、一键改写用同一套提示词、术语表、资料库和检查，只是结果直接交回给调用方。
 @MainActor
 enum Automation {
-    struct Failure: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
-    }
-
     /// 这些入口都要用大模型：系统翻译离不开浮窗（Apple 的翻译框架要挂在界面上）。
     static func requireLLM() throws {
         let provider = Settings.provider
         guard provider.isLLM else {
-            throw Failure(message: "命令行、快捷指令和文档翻译要用大模型服务（DeepSeek、Claude、OpenAI 等）。系统翻译只能在翻译浮窗里用。请在 设置 → 翻译服务 里换一个。")
+            throw AppError(message: "命令行、快捷指令和文档翻译要用大模型服务（DeepSeek、Claude、OpenAI 等）。系统翻译只能在翻译浮窗里用。请在 设置 → 翻译服务 里换一个。")
         }
         guard provider.isConfigured else {
-            throw Failure(message: "翻译服务还没配置好（\(provider.title) 缺 API Key 或模型名）。请先在 设置 → 翻译服务 里填好。")
+            throw AppError(message: "翻译服务还没配置好（\(provider.title) 缺 API Key 或模型名）。请先在 设置 → 翻译服务 里填好。")
         }
     }
 
     /// 翻译一段文字，返回译文。target 为 nil 时按设置里的语言对自动决定。
     static func translate(_ raw: String, to target: Language? = nil, source: SourceInfo? = nil) async throws -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw Failure(message: "没有要翻译的文字。") }
+        guard !text.isEmpty else { throw AppError(message: "没有要翻译的文字。") }
         try requireLLM()
         let scene = SceneStore.shared.detect(for: source)
         let retrieval = KnowledgeStore.shared.retrieve(text: text, context: nil, sceneID: scene.id)
@@ -36,14 +31,14 @@ enum Automation {
     /// - Parameter action: 动作的 id 或名字，例如 weekly、「写成周报」。
     static func polish(_ raw: String, action: String? = nil, source: SourceInfo? = nil) async throws -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw Failure(message: "没有要改写的文字。") }
+        guard !text.isEmpty else { throw AppError(message: "没有要改写的文字。") }
         try requireLLM()
         let context = PolishContextBuilder.make(source: source, text: text)
         let job: PolishJob
         if let action, !action.trimmingCharacters(in: .whitespaces).isEmpty {
             guard let found = findAction(action) else {
                 let names = PolishActionStore.shared.actions.map { "\($0.id)（\($0.name)）" }.joined(separator: "、")
-                throw Failure(message: "没有叫「\(action)」的改写动作。可以用：\(names)")
+                throw AppError(message: "没有叫「\(action)」的改写动作。可以用：\(names)")
             }
             job = .action(found)
         } else {
@@ -133,8 +128,7 @@ extension Automation {
         Task {
             do {
                 let output = try await polish(text, action: action, source: source)
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(output, forType: .string)
+                NSPasteboard.general.copy(output)
                 Toast.shared.show("改写结果已复制到剪贴板")
                 UsageStats.shared.note(.polished)
             } catch {

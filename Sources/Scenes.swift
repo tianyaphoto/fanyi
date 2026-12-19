@@ -110,17 +110,8 @@ final class SceneStore {
     static let defaultSceneKey = "scenes.default"
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.storageKey),
-           let saved = try? JSONDecoder().decode([TranslationScene].self, from: data) {
-            // 新版本增加的内置场景补进来
-            var merged = saved
-            for scene in TranslationScene.defaults where !merged.contains(where: { $0.id == scene.id }) {
-                merged.append(scene)
-            }
-            scenes = merged
-        } else {
-            scenes = TranslationScene.defaults
-        }
+        scenes = JSONStore.load([TranslationScene].self, key: Self.storageKey)?.adding(missing: TranslationScene.defaults)
+            ?? TranslationScene.defaults
     }
 
     var autoDetect: Bool { UserDefaults.standard.object(forKey: Self.autoDetectKey) as? Bool ?? true }
@@ -184,8 +175,6 @@ final class SceneStore {
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(scenes) {
-            UserDefaults.standard.set(data, forKey: Self.storageKey)
-        }
+        JSONStore.save(scenes, key: Self.storageKey)
     }
 }

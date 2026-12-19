@@ -98,16 +98,13 @@ struct LanguagePackDownloadView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.danger)
+                    .style(Theme.body, Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("也可以手动下载：系统设置 → 通用 → 语言与地区 → 翻译语言。")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
             } else if finished {
                 Label("下载好了，可以翻译了。", systemImage: "checkmark.circle.fill")
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.success)
+                    .style(Theme.body, Theme.success)
             } else {
                 HStack(spacing: Theme.gapS) {
                     ProgressView().controlSize(.small)

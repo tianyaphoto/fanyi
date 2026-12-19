@@ -10,11 +10,6 @@ enum AnkiExport {
     static let modelName = "翻译神器生词"
     static let fields = ["词", "原句", "释义", "帮你记住", "来源"]
 
-    struct ExportError: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
-    }
-
     struct Summary {
         var added = 0
         /// Anki 里已经有同一个词的
@@ -70,10 +65,10 @@ enum AnkiExport {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["action": action, "version": 6, "params": params])
         let (data, _) = try await HTTP.session.data(for: request)
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ExportError(message: "Anki 返回的内容读不懂")
+            throw AppError(message: "Anki 返回的内容读不懂")
         }
         if let error = json["error"], !(error is NSNull) {
-            throw ExportError(message: "Anki 报错：\(error)")
+            throw AppError(message: "Anki 报错：\(error)")
         }
         return json["result"]
     }
@@ -115,7 +110,7 @@ enum AnkiExport {
         }
         // 一批里有一条重复，addNotes 会整批拒绝，所以先问清楚哪些能加
         let allowed = try await call("canAddNotes", ["notes": notes]) as? [Bool] ?? []
-        guard allowed.count == notes.count else { throw ExportError(message: "Anki 返回的检查结果条数不对") }
+        guard allowed.count == notes.count else { throw AppError(message: "Anki 返回的检查结果条数不对") }
         let fresh = zip(notes, allowed).filter(\.1).map(\.0)
         var summary = Summary(added: 0, duplicates: notes.count - fresh.count)
         if !fresh.isEmpty {

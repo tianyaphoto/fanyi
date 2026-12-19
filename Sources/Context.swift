@@ -64,10 +64,7 @@ enum ContextReader {
     static func focusedElement() -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.5)
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        let element = focused as! AXUIElement
+        guard let element = AX.element(system, kAXFocusedUIElementAttribute) else { return nil }
         AXUIElementSetMessagingTimeout(element, 0.3)
         return element
     }
@@ -88,10 +85,10 @@ enum ContextReader {
         var info = SourceInfo(appName: app.localizedName ?? "", bundleID: app.bundleIdentifier ?? "")
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(axApp, 0.3)
-        if let window = element(axApp, kAXFocusedWindowAttribute) {
-            info.windowTitle = (string(window, kAXTitleAttribute) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if let window = AX.element(axApp, kAXFocusedWindowAttribute) {
+            info.windowTitle = (AX.string(window, kAXTitleAttribute) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             // 原生文档窗口会给出文件路径（AXDocument）
-            info.url = string(window, kAXDocumentAttribute) ?? ""
+            info.url = AX.string(window, kAXDocumentAttribute) ?? ""
         }
         if let focused = focused ?? focusedElement(), let url = webAreaURL(above: focused) {
             info.url = url
@@ -103,14 +100,11 @@ enum ContextReader {
     private static func webAreaURL(above element: AXUIElement) -> String? {
         var current = element
         for _ in 0..<20 {
-            if string(current, kAXRoleAttribute) == "AXWebArea" {
-                var value: CFTypeRef?
-                guard AXUIElementCopyAttributeValue(current, kAXURLAttribute as CFString, &value) == .success else { return nil }
-                if let url = value as? URL { return url.absoluteString }
-                if let url = value as? NSURL { return url.absoluteString }
-                return value as? String
+            if AX.string(current, kAXRoleAttribute) == "AXWebArea" {
+                let value = AX.value(current, kAXURLAttribute)
+                return (value as? URL)?.absoluteString ?? (value as? NSURL)?.absoluteString ?? value as? String
             }
-            guard let parent = self.element(current, kAXParentAttribute) else { return nil }
+            guard let parent = AX.element(current, kAXParentAttribute) else { return nil }
             current = parent
         }
         return nil
@@ -120,71 +114,34 @@ enum ContextReader {
     static func selectionRect(_ focused: AXUIElement? = nil) -> NSRect? {
         guard let element = focused ?? focusedElement() else { return nil }
         var bounds: CFTypeRef?
-        var rangeRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-           let rangeRef, CFGetTypeID(rangeRef) == AXValueGetTypeID() {
-            var range = CFRange()
-            if AXValueGetValue(rangeRef as! AXValue, .cfRange, &range), range.length > 0 {
-                bounds = parameterized(element, kAXBoundsForRangeParameterizedAttribute, rangeRef)
-            }
+        if let rangeRef = AX.value(element, kAXSelectedTextRangeAttribute),
+           let range = AX.unpack(rangeRef, .cfRange, as: CFRange.self, empty: CFRange()), range.length > 0 {
+            bounds = AX.parameterized(element, kAXBoundsForRangeParameterizedAttribute, rangeRef)
         }
         if bounds == nil, let host = markerHost(element) {
-            bounds = parameterized(host.element, "AXBoundsForTextMarkerRange", host.range)
+            bounds = AX.parameterized(host.element, "AXBoundsForTextMarkerRange", host.range)
         }
-        guard let bounds, CFGetTypeID(bounds) == AXValueGetTypeID() else { return nil }
-        var rect = CGRect.zero
-        guard AXValueGetValue(bounds as! AXValue, .cgRect, &rect), rect.width > 1, rect.height > 1,
-              let primary = NSScreen.screens.first else { return nil }
-        // 辅助功能用左上角为原点的坐标
-        return NSRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
-    }
-
-    static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? String
+        guard let rect = AX.unpack(bounds, .cgRect, as: CGRect.self, empty: .zero), rect.width > 1, rect.height > 1 else { return nil }
+        return AX.cocoaRect(rect)
     }
 
     // MARK: - 普通文本控件（TextEdit、备忘录、Pages、预览等）
 
     private static func viaSelectedRange(_ element: AXUIElement) -> String? {
-        var rangeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-              let rangeRef, CFGetTypeID(rangeRef) == AXValueGetTypeID() else { return nil }
-        var selection = CFRange()
-        guard AXValueGetValue(rangeRef as! AXValue, .cfRange, &selection), selection.length > 0 else { return nil }
+        guard let selection = AX.range(element), selection.length > 0 else { return nil }
 
         // 只取选区前后一段文字，避免读取整篇长文档
         let pad = 600
-        var total: Int?
-        var countRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXNumberOfCharactersAttribute as CFString, &countRef) == .success {
-            total = countRef as? Int
-        }
         let start = max(0, selection.location - pad)
         var end = selection.location + selection.length + pad
-        if let total { end = min(end, total) }
+        if let total = AX.value(element, kAXNumberOfCharactersAttribute) as? Int { end = min(end, total) }
         guard end > start else { return nil }
 
         var window = CFRange(location: start, length: end - start)
-        var text: String?
-        if let axRange = AXValueCreate(.cfRange, &window) {
-            var value: CFTypeRef?
-            if AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString, axRange, &value) == .success {
-                text = value as? String
-            }
-        }
+        var text = AXValueCreate(.cfRange, &window)
+            .flatMap { AX.parameterized(element, kAXStringForRangeParameterizedAttribute, $0) as? String }
         if text?.isEmpty ?? true {
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success,
-                  let full = value as? String else { return nil }
+            guard let full = AX.string(element, kAXValueAttribute) else { return nil }
             let ns = full as NSString
             let clippedEnd = min(end, ns.length)
             guard clippedEnd > start else { return nil }
@@ -200,14 +157,9 @@ enum ContextReader {
     private static func markerHost(_ element: AXUIElement) -> (element: AXUIElement, range: CFTypeRef)? {
         var current = element
         for _ in 0..<12 {
-            var range: CFTypeRef?
-            if AXUIElementCopyAttributeValue(current, "AXSelectedTextMarkerRange" as CFString, &range) == .success, let range {
-                return (current, range)
-            }
-            var parent: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
-                  let parent, CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
-            current = parent as! AXUIElement
+            if let range = AX.value(current, "AXSelectedTextMarkerRange") { return (current, range) }
+            guard let parent = AX.element(current, kAXParentAttribute) else { return nil }
+            current = parent
         }
         return nil
     }
@@ -215,27 +167,21 @@ enum ContextReader {
     /// 网页视图里被选中的文字。
     static func markerSelectedText(_ element: AXUIElement) -> String? {
         guard let host = markerHost(element) else { return nil }
-        return parameterized(host.element, "AXStringForTextMarkerRange", host.range) as? String
+        return AX.parameterized(host.element, "AXStringForTextMarkerRange", host.range) as? String
     }
 
     private static func viaTextMarkers(_ focused: AXUIElement) -> String? {
         guard let host = markerHost(focused) else { return nil }
         let element = host.element
-        guard let start = parameterized(element, "AXStartTextMarkerForTextMarkerRange", host.range) else { return nil }
+        guard let start = AX.parameterized(element, "AXStartTextMarkerForTextMarkerRange", host.range) else { return nil }
         for attribute in ["AXSentenceTextMarkerRangeForTextMarker", "AXParagraphTextMarkerRangeForTextMarker"] {
-            if let range = parameterized(element, attribute, start),
-               let text = parameterized(element, "AXStringForTextMarkerRange", range) as? String,
+            if let range = AX.parameterized(element, attribute, start),
+               let text = AX.parameterized(element, "AXStringForTextMarkerRange", range) as? String,
                !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return text
             }
         }
         return nil
-    }
-
-    private static func parameterized(_ element: AXUIElement, _ attribute: String, _ parameter: CFTypeRef) -> CFTypeRef? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(element, attribute as CFString, parameter, &value) == .success else { return nil }
-        return value
     }
 
     // MARK: - 文本处理

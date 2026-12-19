@@ -190,8 +190,7 @@ struct SettingsView: View {
             }
             if let testResult {
                 Text(testResult.message)
-                    .font(Theme.caption)
-                    .foregroundStyle(testResult.ok ? Color.secondary : Theme.danger)
+                    .style(Theme.caption, testResult.ok ? Color.secondary : Theme.danger)
                     .textSelection(.enabled)
             }
         } footer: {
@@ -311,13 +310,11 @@ struct SettingsView: View {
             Toggle("增强取词：直接读取 Chrome、VS Code 等应用里的文字", isOn: $enhancedAccessibility)
                 .accessibilityIdentifier("enhancedAccessibility")
             Text("这类应用默认不提供文字内容。打开后会让它们开启辅助功能支持，这样不经过剪贴板也能取词，还能读到原句。它们可能因此略微变慢；如果窗口管理工具的动画变得异常，请关闭这一项并重启对应的应用。Google 文档的正文画在画布上，读不到，会自动改用拷贝取词（需要打开下面的兼容模式）。")
-                .font(Theme.caption)
-                .foregroundStyle(.secondary)
+                .style(Theme.caption, .secondary)
             Toggle("兼容模式：读取不到选中文字时执行一次拷贝", isOn: $copyFallback)
                 .accessibilityIdentifier("copyFallback")
             Text("优先触发应用的「拷贝」菜单项，没有时模拟 ⌘C，取词后会自动恢复剪贴板。")
-                .font(Theme.caption)
-                .foregroundStyle(.secondary)
+                .style(Theme.caption, .secondary)
         }
 
         Section("截图翻译") {
@@ -335,8 +332,7 @@ struct SettingsView: View {
         Section("场景与资料库") {
             HStack {
                 Text("按来源自动选翻译场景（文档、技术、学术、邮件与聊天……），并参考你的资料库和术语表。")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                 Spacer()
                 Button("打开…") { Windows.showLibrary() }
             }
@@ -359,8 +355,7 @@ struct SettingsView: View {
                 .accessibilityIdentifier("reviewReminder")
             HStack {
                 Text("每天从生词本抽 \(VocabularyStore.dailyLimit) 个到期的词：先看原句回想，再翻开看释义。")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                 Spacer()
                 Button("打开…") { Windows.showReview() }
             }
@@ -488,8 +483,7 @@ struct SettingsView: View {
                 }
             if APIKeyStore.needsReentry.contains(provider) && apiKey.isEmpty {
                 Text("以前保存在钥匙串里的 Key 没能自动搬过来（系统要求确认），请重新填写一次。")
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.repeated)
+                    .style(Theme.caption, Theme.repeated)
             }
         }
     }
@@ -507,8 +501,7 @@ struct SettingsView: View {
     private func headersField() -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("额外请求头（每行「名称: 值」，认证头由 API Key 管理）")
-                .font(Theme.caption)
-                .foregroundStyle(.secondary)
+                .style(Theme.caption, .secondary)
             HeadersEditor(key: Settings.extraHeadersKey(for: provider))
         }
     }
@@ -561,8 +554,7 @@ struct SettingsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(Theme.caption)
-            .foregroundStyle(.secondary)
+            .style(Theme.caption, .secondary)
     }
 
     private func permissionRow(_ title: String, granted: Bool, pane: String) -> some View {

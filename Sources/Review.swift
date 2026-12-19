@@ -194,13 +194,11 @@ struct ReviewView: View {
                             }
                             if let origin = entry.origin {
                                 Text("来自 \(displayOrigin(origin))")
-                                    .font(Theme.caption)
-                                    .foregroundStyle(.secondary)
+                                    .style(Theme.caption, .secondary)
                             }
                         } else {
                             Text(entry.context == nil ? "先想一想它是什么意思，再翻开看。" : "先想一想它在这句话里是什么意思，再翻开看。")
-                                .font(Theme.body)
-                                .foregroundStyle(.secondary)
+                                .style(Theme.body, .secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,8 +263,7 @@ struct ReviewView: View {
                     SectionLabel("反复查的词")
                     if repeated.isEmpty {
                         Text(Settings.historyEnabled ? "还没有查过两次以上的词。" : "查词历史已关闭，没有数据。")
-                            .font(Theme.caption)
-                            .foregroundStyle(.secondary)
+                            .style(Theme.caption, .secondary)
                     }
                     ForEach(repeated) { entry in
                         HStack(spacing: 6) {

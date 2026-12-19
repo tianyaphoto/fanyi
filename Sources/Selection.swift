@@ -15,9 +15,7 @@ enum SelectionReader {
 
     private static func axSelectedText() -> AXResult {
         guard let focused = ContextReader.focusedElement() else { return .unsupported }
-        var value: CFTypeRef?
-        let native = AXUIElementCopyAttributeValue(focused, kAXSelectedTextAttribute as CFString, &value) == .success
-            ? value as? String : nil
+        let native = AX.string(focused, kAXSelectedTextAttribute)
         if let native, !native.isEmpty { return .text(native) }
         // Safari、Chrome 的网页内容不一定回答 AXSelectedText，但能用 text marker 读到
         if let marked = ContextReader.markerSelectedText(focused) { return .text(marked) }
@@ -146,39 +144,19 @@ enum SelectionReader {
         guard let app = NSWorkspace.shared.frontmostApplication else { return .notFound }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(axApp, 0.3)
-        guard let menuBar = element(axApp, kAXMenuBarAttribute) else { return .notFound }
-        var menus = children(menuBar)
+        guard let menuBar = AX.element(axApp, kAXMenuBarAttribute) else { return .notFound }
+        var menus = AX.children(menuBar)
         // 「编辑」菜单通常排在第 4 个（苹果、应用名、文件之后），先查它
         if menus.count > 3 { menus.insert(menus.remove(at: 3), at: 0) }
         for title in menus.prefix(8) {
-            guard let menu = children(title).first else { continue }
-            for item in children(menu) {
-                var char: CFTypeRef?, modifiers: CFTypeRef?
-                guard AXUIElementCopyAttributeValue(item, kAXMenuItemCmdCharAttribute as CFString, &char) == .success,
-                      (char as? String)?.uppercased() == "C" else { continue }
+            guard let menu = AX.children(title).first else { continue }
+            for item in AX.children(menu) where AX.string(item, kAXMenuItemCmdCharAttribute)?.uppercased() == "C" {
                 // 修饰键为 0 表示只有 ⌘
-                AXUIElementCopyAttributeValue(item, kAXMenuItemCmdModifiersAttribute as CFString, &modifiers)
-                guard (modifiers as? Int ?? 0) == 0 else { continue }
-                var enabled: CFTypeRef?
-                AXUIElementCopyAttributeValue(item, kAXEnabledAttribute as CFString, &enabled)
-                return (enabled as? Bool ?? true) ? .enabled(item) : .disabled
+                guard (AX.value(item, kAXMenuItemCmdModifiersAttribute) as? Int ?? 0) == 0 else { continue }
+                return (AX.value(item, kAXEnabledAttribute) as? Bool ?? true) ? .enabled(item) : .disabled
             }
         }
         return .notFound
-    }
-
-    private static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private static func children(_ parent: AXUIElement) -> [AXUIElement] {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(parent, kAXChildrenAttribute as CFString, &value) == .success,
-              let array = value as? [AnyObject] else { return [] }
-        return array.filter { CFGetTypeID($0) == AXUIElementGetTypeID() }.map { $0 as! AXUIElement }
     }
 }
 

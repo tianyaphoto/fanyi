@@ -29,19 +29,20 @@ final class VocabularyStore {
     }()
 
     private init() {
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder().decode([VocabEntry].self, from: data) {
-            entries = decoded
-        }
+        entries = JSONStore.load([VocabEntry].self, from: fileURL) ?? []
     }
 
     private func key(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// 生词本里所有词的查找键。查词历史、复习窗口每一行都要问一次「在不在生词本里」，不能每次把整个生词本转一遍。
+    @ObservationIgnored private var keyCache: Set<String>?
+
     func contains(_ text: String) -> Bool {
-        let k = key(text)
-        return entries.contains { key($0.text) == k }
+        let entries = self.entries // 读一次 entries：界面因此会在生词本变化时刷新
+        if keyCache == nil { keyCache = Set(entries.map { key($0.text) }) }
+        return keyCache?.contains(key(text)) ?? false
     }
 
     /// 新增；如果已存在则更新译文（以及新的原句、来源）。
@@ -100,8 +101,8 @@ final class VocabularyStore {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        keyCache = nil
+        JSONStore.save(entries, to: fileURL)
     }
 }
 
@@ -266,13 +267,11 @@ struct VocabularyView: View {
                     .lineLimit(2)
                 if let context = entry.context {
                     Text(highlighted(context, term: entry.text))
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                         .lineLimit(1)
                 } else {
                     Text(Translator.splitMemory(entry.translation).definition.replacingOccurrences(of: "\n", with: " "))
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                         .lineLimit(1)
                 }
             }
@@ -290,10 +289,7 @@ struct VocabularyView: View {
     @ViewBuilder
     private func actions(for entry: VocabEntry) -> some View {
         Button(entry.mastered ? "标记为未掌握" : "标记为已掌握") { toggleMastered(entry) }
-        Button("复制原文") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(entry.text, forType: .string)
-        }
+        Button("复制原文") { NSPasteboard.general.copy(entry.text) }
         Divider()
         Button("删除", role: .destructive) { delete(entry) }
     }
@@ -332,8 +328,7 @@ struct VocabularyView: View {
                     .textSelection(.enabled)
             } else {
                 Text("收藏时没有读取到原句，可以手动添加。")
-                    .font(Theme.body)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.body, .secondary)
             }
         }
         .surface()
@@ -387,8 +382,7 @@ struct VocabularyView: View {
             }
         } else if !store.entries.isEmpty {
             Text("选择左侧的生词查看详情")
-                .font(Theme.body)
-                .foregroundStyle(.secondary)
+                .style(Theme.body, .secondary)
         } else {
             Color.clear
         }

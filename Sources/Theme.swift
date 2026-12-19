@@ -48,6 +48,11 @@ enum Theme {
 }
 
 extension View {
+    /// 字号和颜色一起设（界面里最常见的搭配，例如小一号的次要文字）。
+    func style<S: ShapeStyle>(_ font: Font, _ color: S) -> some View {
+        self.font(font).foregroundStyle(color)
+    }
+
     /// 成块内容的统一底板。
     func surface() -> some View {
         padding(10)
@@ -63,8 +68,7 @@ struct SectionLabel: View {
 
     var body: some View {
         Text(title)
-            .font(Theme.captionStrong)
-            .foregroundStyle(.secondary)
+            .style(Theme.captionStrong, .secondary)
     }
 }
 
@@ -103,8 +107,7 @@ struct IconButton: View {
                 .symbolEffect(.variableColor.iterative, isActive: isActive)
                 .symbolEffectsRemoved(reduceMotion)
                 .animation(Theme.quick, value: symbol)
-                .font(Theme.icon)
-                .foregroundStyle(tint ?? Color.secondary)
+                .style(Theme.icon, tint ?? Color.secondary)
                 .frame(width: 26, height: 24)
                 .background(RoundedRectangle(cornerRadius: Theme.radiusSmall)
                     .fill(hovering && isEnabled ? Theme.hover : Color.clear))
@@ -126,8 +129,7 @@ struct MetaList: View {
             ForEach(rows, id: \.label) { row in
                 GridRow {
                     Text(row.label)
-                        .font(Theme.captionStrong)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.captionStrong, .secondary)
                         .gridColumnAlignment(.leading)
                     Text(row.value)
                         .font(Theme.caption)
@@ -152,8 +154,7 @@ struct EmptyState: View {
             Text(title)
                 .font(Theme.bodyStrong)
             Text(detail)
-                .font(Theme.caption)
-                .foregroundStyle(.secondary)
+                .style(Theme.caption, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let actionTitle, let action {

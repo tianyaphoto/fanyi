@@ -93,16 +93,8 @@ final class PolishActionStore {
     private(set) var actions: [PolishAction]
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.storageKey),
-           let saved = try? JSONDecoder().decode([PolishAction].self, from: data) {
-            var merged = saved
-            for action in PolishAction.defaults where !merged.contains(where: { $0.id == action.id }) {
-                merged.append(action)
-            }
-            actions = merged
-        } else {
-            actions = PolishAction.defaults
-        }
+        actions = JSONStore.load([PolishAction].self, key: Self.storageKey)?.adding(missing: PolishAction.defaults)
+            ?? PolishAction.defaults
     }
 
     func action(id: String) -> PolishAction? { actions.first { $0.id == id } }
@@ -141,9 +133,7 @@ final class PolishActionStore {
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(actions) {
-            UserDefaults.standard.set(data, forKey: Self.storageKey)
-        }
+        JSONStore.save(actions, key: Self.storageKey)
     }
 }
 
@@ -208,8 +198,7 @@ struct PolishActionsEditor: View {
             } label: {
                 HStack(spacing: Theme.gapS) {
                     Text(index < 9 ? "\(index + 1)" : "·")
-                        .font(Theme.captionStrong)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.captionStrong, .secondary)
                         .frame(width: 14)
                     Text(action.name)
                     Spacer()

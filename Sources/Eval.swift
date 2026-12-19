@@ -46,7 +46,6 @@ enum EvalMode {
             print("读不了用例文件 \(url.path)")
             exit(2)
         }
-        setvbuf(stdout, nil, _IOLBF, 0)
         let scene = SceneStore.shared.scene(id: TranslationScene.generalID)
         print("开始评测 \(cases.count) 条，服务：\(Settings.provider.title) / \(Settings.model(for: Settings.provider))")
         Task {
