@@ -34,7 +34,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return 560
         case .service: return 520
-        case .polish: return 500
+        case .polish: return 900
         case .translate: return 900
         case .learning: return 560
         case .shortcuts: return 420
@@ -62,6 +62,15 @@ struct SettingsView: View {
     @AppStorage(ReviewReminder.enabledKey) private var reviewReminder = true
     @AppStorage(PolishRules.translateInstructionsKey) private var translateInstructions = ""
     @AppStorage(PolishRules.polishInstructionsKey) private var polishInstructions = ""
+    @AppStorage(PolishAutoTone.enabledKey) private var autoTone = true
+    @AppStorage(PolishAutoTone.casualKey) private var casualApps = PolishAutoTone.defaultCasual
+    @AppStorage(PolishAutoTone.formalKey) private var formalApps = PolishAutoTone.defaultFormal
+    @AppStorage(PolishAutoTone.technicalKey) private var technicalApps = PolishAutoTone.defaultTechnical
+    @AppStorage(PolishContextBuilder.useSceneKey) private var polishUseScene = true
+    @AppStorage(PolishContextBuilder.useKnowledgeKey) private var polishUseKnowledge = true
+    @AppStorage(PolishLearning.enabledKey) private var polishLearn = true
+    @AppStorage(MeetingCaptions.languageKey) private var meetingLanguage = MeetingLanguage.enUS
+    @AppStorage(MeetingCaptions.includeMicKey) private var meetingMic = false
     @AppStorage(Settings.primaryLanguageKey) private var primaryLanguage = Language.chinese.code
     @AppStorage(Settings.secondaryLanguageKey) private var secondaryLanguage = Language.english.code
     @State private var testing = false
@@ -210,6 +219,62 @@ struct SettingsView: View {
         } footer: {
             note("在聊天框或文档里按「改写当前输入框」（默认 \(HotKeyAction.polishField.defaultShortcut.display)）：自动全选、复制，中文和中英混合译成英文，英文纠错并改得自然简洁，然后替换原文，不会按回车发送。也可以先复制文字，再按「改写剪贴板内容」（默认 \(HotKeyAction.polishClipboard.defaultShortcut.display)），改完自动粘贴到当时有焦点的输入框（等待时切换了窗口也会贴到新位置），结果同时留在剪贴板里。使用「翻译服务」里选的服务；链接和代码原样保留；最多 10,000 字，30 秒超时。需要「辅助功能」权限。")
         }
+
+        Section {
+            Toggle("按所在的网站或应用套用翻译场景的要求", isOn: $polishUseScene)
+            Toggle("用上术语表和资料库", isOn: $polishUseKnowledge)
+            Toggle("按应用自动选语气", isOn: $autoTone)
+            if autoTone {
+                keywordField("更口语", text: $casualApps)
+                keywordField("更正式", text: $formalApps)
+                keywordField("技术", text: $technicalApps)
+                Button("恢复默认的应用列表") {
+                    casualApps = PolishAutoTone.defaultCasual
+                    formalApps = PolishAutoTone.defaultFormal
+                    technicalApps = PolishAutoTone.defaultTechnical
+                }
+            }
+        } header: {
+            Text("改写时的语境")
+        } footer: {
+            note("改写前先看你在哪儿写：Slack、Teams 里默认更口语，邮件里更正式，GitHub、Jira 里按技术写法；术语表里的词用你定的英文写法，资料库里的相关片段帮模型认出专有名词。关键词命中 App 名、Bundle ID、窗口标题或网址就算，用逗号分隔。改写浮窗上会写出这次用了哪种语气和哪些语境。")
+        }
+
+        Section {
+            PolishActionsEditor()
+        } header: {
+            Text("改写动作")
+        } footer: {
+            note("按「改写动作」（默认 \(HotKeyAction.polishAction.defaultShortcut.display)）弹出菜单，按数字或点一下，把当前输入框里的话改成周报、Jira 工单、给 AI 的指令等，然后替换原文。菜单栏「改写动作」里也能点。前 4 个也出现在改写浮窗上，可以把刚改写的原文一键换成别的形式。")
+        }
+
+        Section {
+            Toggle("从我对改写结果的修改里学习", isOn: $polishLearn)
+            if polishLearn {
+                PolishLearningEditor()
+            }
+        } header: {
+            Text("用词习惯")
+        } footer: {
+            note("改写结果放进输入框后，在本机看一眼你发出去之前又改了什么（最多看 5 分钟，不上传）。同一处改动出现两次，这里会提出一条「不写 A，写 B」的建议，采纳后以后改写都照着用；改动不大的版本还会当成示范，让模型学你的写法。")
+        }
+
+        Section {
+            Picker("会议语言", selection: $meetingLanguage) {
+                ForEach(MeetingLanguage.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("会议字幕也听我的麦克风", isOn: $meetingMic)
+        } header: {
+            Text("回复助手和会议字幕")
+        } footer: {
+            note("回复助手（默认 \(HotKeyAction.reply.defaultShortcut.display)）：在 Slack、Teams 或邮件的回复框里按，先用中文告诉你对方要你做什么，你写中文要点，它起草英文回复并放回输入框，不会替你发送。会议实时字幕（默认 \(HotKeyAction.meeting.defaultShortcut.display)）：只录电脑播放的声音，屏幕下方显示双语字幕，结束后可以生成中文纪要。需要「屏幕录制」和「语音识别」权限，听麦克风还要「麦克风」权限。")
+        }
+    }
+
+    private func keywordField(_ title: String, text: Binding<String>) -> some View {
+        TextField(title, text: text, axis: .vertical)
+            .lineLimit(1...3)
+            .font(Theme.caption)
     }
 
     // MARK: 翻译

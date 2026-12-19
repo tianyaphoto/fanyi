@@ -28,6 +28,9 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSHumanReadableCopyright: ""
+        # 会议实时字幕：把电脑播放的会议声音（可选麦克风）转成文字，再译成中文
+        NSSpeechRecognitionUsageDescription: 会议实时字幕需要用语音识别把会议里的英文转成文字，再翻译成中文显示在屏幕下方。
+        NSMicrophoneUsageDescription: 会议实时字幕打开「也听我的麦克风」时，需要麦克风来转写你自己说的话。
         # 自动更新（Sparkle）：更新信息放在 GitHub Pages 主页，安装包在 GitHub Release。
         # App 实际先请求计数服务（Sources/Updater.swift 的 countingFeed），取不到才用下面这个地址
         SUFeedURL: https://tianyaphoto.github.io/fanyi/appcast.xml

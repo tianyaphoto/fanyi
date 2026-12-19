@@ -9,7 +9,7 @@ struct Shortcut: Codable, Equatable {
 }
 
 enum HotKeyAction: String, CaseIterable, Identifiable {
-    case selection, screenshot, input, polishField, polishClipboard, clipboardHistory, ocrCopy
+    case selection, screenshot, input, polishField, polishClipboard, clipboardHistory, ocrCopy, polishAction, reply, meeting
 
     var id: String { rawValue }
 
@@ -22,6 +22,9 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .polishClipboard: return "改写剪贴板内容"
         case .clipboardHistory: return "剪贴板历史"
         case .ocrCopy: return "截图识别文字（只复制）"
+        case .polishAction: return "改写动作（周报、Jira 工单…）"
+        case .reply: return "回复助手"
+        case .meeting: return "会议实时字幕（开始 / 结束）"
         }
     }
 
@@ -34,6 +37,9 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .polishClipboard: return Shortcut(keyCode: kVK_ANSI_C, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘C")
         case .clipboardHistory: return Shortcut(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘V")
         case .ocrCopy: return Shortcut(keyCode: kVK_ANSI_S, modifiers: optionKey | shiftKey, display: "⌥⇧S")
+        case .polishAction: return Shortcut(keyCode: kVK_ANSI_A, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘A")
+        case .reply: return Shortcut(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘R")
+        case .meeting: return Shortcut(keyCode: kVK_ANSI_M, modifiers: controlKey | optionKey | cmdKey, display: "⌃⌥⌘M")
         }
     }
 

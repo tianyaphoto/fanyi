@@ -170,6 +170,7 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
     <a class="brand" href="./"><img class="logo" src="assets/favicon.png" width="30" height="30" alt="">翻译神器</a>
     <nav>
       <a href="#polish" class="hide-s">一键改写</a>
+      <a href="#work" class="hide-s">回复与开会</a>
       <a href="#features" class="hide-s">翻译</a>
       <a href="#scenes" class="hide-s">场景与资料库</a>
       <a href="#install">安装</a>
@@ -215,6 +216,9 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
       <h2>一键改写</h2>
       <p class="sub">在聊天框或文档里写完一段话，按 <span class="kbd">⌃⌥⌘T</span>：中文和中英混合自动译成英文，英文自动纠正拼写和语法、改得自然简洁，然后直接替换原文。不会帮你按回车发送，检查后自己发。</p>
       <ul class="clean">
+        <li><b>看场合改</b>：在 Slack、Teams 里自动更口语，邮件里更正式，GitHub、Jira 里按技术写法；还会用上你的术语表、资料库和翻译场景的要求。浮窗上写明这次用了什么。</li>
+        <li><b>改写动作</b>：按 <span class="kbd">⌃⌥⌘A</span> 弹出菜单，按数字把这段话改成老板周报、Jira 工单、给 AI 的指令或正式邮件，动作和提示词都能自己加。</li>
+        <li><b>越用越像你</b>：改写结果放进输入框后，你再动手改的词会被记下；同一处改两次，就提议以后都这么写，采纳后自动照用。只在本机记录。</li>
         <li><b>能撤回，想看也看得见</b>：菜单里一键撤回上次改写。在设置里打开对比浮窗后，输入框旁边会标出删了什么、加了什么；点「撤回」恢复原文，点「更正式 / 更简短 / 更口语」换个语气再来一次。</li>
         <li><b>剪贴板也行</b>：先复制文字，按 <span class="kbd">⌃⌥⌘C</span>，改完自动粘贴到当前的输入框。</li>
         <li><b>只改写，不回答</b>：问句改完还是问句，请求改完还是请求，不会替你回答或照着去做。</li>
@@ -238,6 +242,17 @@ today, what do u think
 # 按 ⌃⌥⌘T 之后
 I think we should finalise the design
 today. What do you think?</code></pre>
+    </div>
+  </div>
+</section>
+
+<section id="work">
+  <div class="wrap">
+    <h2>回复与开会</h2>
+    <p class="sub">读懂对方要什么、用英文回得体，开会听得懂也记得住。</p>
+    <div class="grid">
+      <div class="card"><h3>回复助手</h3><p>在 Slack、Teams 或邮件的回复框里按 <span class="kbd">⌃⌥⌘R</span>：先用中文告诉你对方要你做什么，你写几句中文要点，它起草英文回复并放回输入框。只放进去，不替你发送。</p></div>
+      <div class="card"><h3>会议实时字幕</h3><p>开会时按 <span class="kbd">⌃⌥⌘M</span>：把电脑播放的会议声音转成文字，屏幕下方显示中英双语字幕；再按一次结束，一键生成中文纪要（结论、待办、要跟进的问题）。语音识别优先在本机完成，记录只存在你的电脑上。</p></div>
     </div>
   </div>
 </section>
@@ -308,7 +323,7 @@ SLA = 服务等级协议</code></pre>
         <div class="step"><div><h3>下载并解压</h3><p><a href="https://fanyi-updates.pages.dev/Fanyi.zip">下载 Fanyi.zip</a>，双击解压，把 Fanyi.app 拖进「应用程序」文件夹。</p></div></div>
         <div class="step"><div><h3>打开</h3><p>App 已经过苹果公证，双击就能打开。它常驻在屏幕右上角的菜单栏，图标是一个对话气泡。</p></div></div>
         <div class="step"><div><h3>选翻译服务</h3><p>第一次运行会打开设置。选一个翻译服务，填 API Key 和模型名（DeepSeek 下拉选择，默认 deepseek-flash；其它服务填服务商提供的模型名）；装了 Claude Code 的话可以直接用 <code>claude -p</code>，不用 Key。</p></div></div>
-        <div class="step"><div><h3>授予权限</h3><p>划词和一键改写需要「辅助功能」权限，截图翻译需要「屏幕录制」权限。设置窗口「通用」页的「权限」一栏有跳转按钮。</p></div></div>
+        <div class="step"><div><h3>授予权限</h3><p>划词和一键改写需要「辅助功能」权限，截图翻译和会议字幕需要「屏幕录制」权限，会议字幕还需要「语音识别」权限。设置窗口「通用」页的「权限」一栏有跳转按钮。</p></div></div>
       </div>
       <div class="note">想自己编译：<code>brew install xcodegen</code>，克隆仓库后运行 <code>./build.sh install</code>。</div>
     </div>

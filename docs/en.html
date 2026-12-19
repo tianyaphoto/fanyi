@@ -170,6 +170,7 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
     <a class="brand" href="en.html"><img class="logo" src="assets/favicon.png" width="30" height="30" alt="">Fanyi</a>
     <nav>
       <a href="#polish" class="hide-s">One-key polish</a>
+      <a href="#work" class="hide-s">Replies &amp; meetings</a>
       <a href="#features" class="hide-s">Translate</a>
       <a href="#scenes" class="hide-s">Scenes</a>
       <a href="#install">Install</a>
@@ -215,6 +216,9 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--f
       <h2>One-key polish</h2>
       <p class="sub">Write your message in the chat box or document, press <span class="kbd">⌃⌥⌘T</span>: Chinese or mixed text becomes concise, natural work English; English gets its spelling and grammar fixed. The result replaces your text — Fanyi never presses Return for you.</p>
       <ul class="clean">
+        <li><b>Fits where you write</b>: more casual in Slack and Teams, more formal in email, technical on GitHub and Jira. It also uses your glossary, knowledge base and translation scene, and the panel shows what it used.</li>
+        <li><b>Rewrite actions</b>: press <span class="kbd">⌃⌥⌘A</span> for a menu, then a number, to turn your text into a weekly update for your boss, a Jira ticket, a prompt for an AI coding agent or a formal email. Add your own actions and prompts.</li>
+        <li><b>Learns your wording</b>: after a rewrite is pasted, Fanyi notices the words you change before sending. Change the same thing twice and it suggests a rule; accept it and later rewrites follow it. Recorded on your Mac only.</li>
         <li><b>Undo it, see what changed</b>: undo the last rewrite from the menu. Turn on the diff panel in Settings and a small panel next to the field marks what was removed and added; click Undo to restore your text, or pick More formal / Shorter / More casual to try another tone.</li>
         <li><b>Clipboard too</b>: copy some text and press <span class="kbd">⌃⌥⌘C</span>; the rewrite is pasted into whichever field is focused.</li>
         <li><b>Rewrites, never answers</b>: questions stay questions, requests stay requests.</li>
@@ -238,6 +242,17 @@ today, what do u think
 # After ⌃⌥⌘T
 I think we should finalise the design
 today. What do you think?</code></pre>
+    </div>
+  </div>
+</section>
+
+<section id="work">
+  <div class="wrap">
+    <h2>Replies and meetings</h2>
+    <p class="sub">Understand what people want from you, answer in good English, and follow meetings as they happen.</p>
+    <div class="grid">
+      <div class="card"><h3>Reply assistant</h3><p>In a Slack, Teams or email reply box, press <span class="kbd">⌃⌥⌘R</span>: it tells you in Chinese what the other person is asking, you jot your points in Chinese, and it drafts the English reply and puts it in the box. It never sends for you.</p></div>
+      <div class="card"><h3>Live meeting captions</h3><p>Press <span class="kbd">⌃⌥⌘M</span> in a meeting: the audio your Mac plays is transcribed and shown as bilingual captions at the bottom of the screen. Press again to stop and get Chinese minutes with decisions, to-dos and follow-ups. Speech recognition runs on your Mac when the language supports it, and the record stays on your Mac.</p></div>
     </div>
   </div>
 </section>
@@ -308,7 +323,7 @@ SLA = 服务等级协议</code></pre>
         <div class="step"><div><h3>Download and unzip</h3><p><a href="https://fanyi-updates.pages.dev/Fanyi.zip">Download Fanyi.zip</a>, unzip it and drag Fanyi.app into Applications.</p></div></div>
         <div class="step"><div><h3>Open</h3><p>It is notarised by Apple, so it opens with a double-click. Look for the speech-bubble icon in the menu bar.</p></div></div>
         <div class="step"><div><h3>Pick a service</h3><p>Settings open on first launch. Choose a translation service and paste its API key and a model name (DeepSeek defaults to deepseek-flash) — or use <code>claude -p</code> with Claude Code, no key needed.</p></div></div>
-        <div class="step"><div><h3>Grant permissions</h3><p>Accessibility for select-to-translate and one-key polish; Screen Recording for screenshot translation. The settings window links to both.</p></div></div>
+        <div class="step"><div><h3>Grant permissions</h3><p>Accessibility for select-to-translate and one-key polish; Screen Recording for screenshot translation and meeting captions, plus Speech Recognition for meeting captions. The settings window links to both.</p></div></div>
       </div>
       <div class="note">Build it yourself: <code>brew install xcodegen</code>, clone the repo, run <code>./build.sh install</code>.</div>
     </div>

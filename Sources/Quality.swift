@@ -62,9 +62,9 @@ enum TranslationCheck {
     /// 原文里和提示词标签同名的写法（例如故意写一个 </text> 想提前结束原文）换成形状相近的书名号，
     /// 这样原文无论写什么都出不了 <text> 标签。
     static func neutralizeTags(_ text: String) -> String {
-        text.replacingOccurrences(of: #"<(/?)(text|context|glossary|reference)\b"#, with: "‹$1$2",
+        text.replacingOccurrences(of: #"<(/?)(text|context|glossary|reference|thread|points|preferences)\b"#, with: "‹$1$2",
                                   options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: #"‹(/?)(text|context|glossary|reference)([^>]*)>"#, with: "‹$1$2$3›",
+            .replacingOccurrences(of: #"‹(/?)(text|context|glossary|reference|thread|points|preferences)([^>]*)>"#, with: "‹$1$2$3›",
                                   options: [.regularExpression, .caseInsensitive])
     }
 
