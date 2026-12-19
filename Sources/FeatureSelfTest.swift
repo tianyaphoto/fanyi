@@ -183,6 +183,25 @@ enum FeatureSelfTest {
         try? FileManager.default.removeItem(at: file)
         let merged = [PolishAction.defaults[0]].adding(missing: PolishAction.defaults)
         check(merged.map(\.id) == PolishAction.defaults.map(\.id), "新版本的内置动作补进旧列表，不重复")
+
+        // 10. 翻译缓存：方向、场景、术语不同就是不同的键；满了丢最久没用的
+        let cachePlan = TranslationPlan("claim", pair: .default, target: .chinese)
+        let baseKey = Translator.cacheKey(text: "claim", context: nil, scene: nil, retrieval: .empty, plan: cachePlan, memory: false)
+        check(baseKey == Translator.cacheKey(text: "claim", context: nil, scene: nil, retrieval: .empty, plan: cachePlan, memory: false),
+              "缓存：同样的请求键相同")
+        check(baseKey != Translator.cacheKey(text: "claim", context: nil, scene: nil, retrieval: .empty,
+                                             plan: TranslationPlan("claim", pair: .default, target: Language.find("ja")), memory: false),
+              "缓存：换目标语言不命中")
+        check(baseKey != Translator.cacheKey(text: "claim", context: nil, scene: nil,
+                                             retrieval: Retrieval(glossary: [GlossaryEntry(source: "claim", target: "理赔")]),
+                                             plan: cachePlan, memory: false), "缓存：术语表不同不命中")
+        check(baseKey != Translator.cacheKey(text: "claim", context: "File a claim today.", scene: nil, retrieval: .empty,
+                                             plan: cachePlan, memory: false), "缓存：单词的原句不同不命中")
+        let cache = TranslationCache()
+        let sample = Translator.Result(text: "x", attempts: 2, problems: [])
+        for index in 0...TranslationCache.capacity { cache.store(sample, for: "k\(index)") }
+        check(cache.count == TranslationCache.capacity && cache.result(for: "k0") == nil
+              && cache.result(for: "k\(TranslationCache.capacity)")?.attempts == 1, "缓存：满了丢最久没用的，命中算一次就翻好")
         return ok
     }
 }

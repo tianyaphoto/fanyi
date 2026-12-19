@@ -89,8 +89,9 @@ final class TranslationModel {
         speaker.delegate = speechDelegate
     }
 
+    /// 「重新翻译」：要一个新结果，不用缓存。
     func retry() {
-        if let lastCapture { translate(lastCapture, isRetry: true, sceneID: scene.id) }
+        if let lastCapture { translate(lastCapture, isRetry: true, sceneID: scene.id, fresh: true) }
     }
 
     /// 换一个目标语言重新翻译（不算新的查询）。nil 表示恢复自动。
@@ -115,7 +116,8 @@ final class TranslationModel {
 
     /// - Parameter sceneID: 指定场景；为 nil 时按来源自动选择。
     /// - Parameter target: 新查询一开始就指定的目标语言（fanyi:// 链接、服务菜单用）；nil 表示按语言对自动决定。
-    func translate(_ capture: Capture, isRetry: Bool = false, sceneID: String? = nil, target: Language? = nil) {
+    func translate(_ capture: Capture, isRetry: Bool = false, sceneID: String? = nil, target: Language? = nil,
+                   fresh: Bool = false) {
         let text = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || capture.image != nil else { return }
         cancel()
@@ -178,7 +180,7 @@ final class TranslationModel {
             do {
                 let outcome = try await Translator.translate(
                     text: text, context: context, image: capture.image, scene: scene, retrieval: retrieval,
-                    target: targetOverride, memory: wantsMemory, plan: plan
+                    target: targetOverride, memory: wantsMemory, plan: plan, cached: !fresh
                 ) { [weak self] partial, attempt in
                     guard let self, !Task.isCancelled else { return }
                     // 第二次开始时清空第一次的输出，并说明为什么重翻

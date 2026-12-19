@@ -99,6 +99,22 @@ enum Benchmark {
             return elapsed(since: start) / Double(inputs.count)
         }, unit: "ms/次")
 
+        // 8. 同一段话再翻一次：命中缓存直接给结果；没命中（或「重新翻译」）要走到发请求那一步
+        let repeatText = "The insurer shall settle the claim within seven days of receiving the documents."
+        let repeatPlan = TranslationPlan(repeatText, pair: Settings.languagePair, target: nil)
+        let repeatKey = Translator.cacheKey(text: repeatText, context: nil, scene: nil, retrieval: .empty, plan: repeatPlan, memory: false)
+        TranslationCache.shared.store(Translator.Result(text: "保险公司应在收到材料后七日内赔付。", attempts: 1, problems: []), for: repeatKey)
+        var hit: Translator.Result?
+        report("translate.repeat", await median(rounds: 3) {
+            let start = DispatchTime.now()
+            for _ in 0..<200 { hit = try? await Translator.translate(text: repeatText) }
+            return elapsed(since: start) / 200
+        }, unit: "ms/次")
+        check(hit?.text == "保险公司应在收到材料后七日内赔付。", "同一段话再翻直接用缓存的结果")
+        var freshError = ""
+        do { _ = try await Translator.translate(text: repeatText, cached: false) } catch { freshError = error.localizedDescription }
+        check(freshError.contains("API Key"), "「重新翻译」不用缓存，照常发请求")
+
         print(ok ? "全部通过" : "有失败")
         return ok
     }

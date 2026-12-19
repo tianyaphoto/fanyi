@@ -155,6 +155,19 @@ enum Translator {
         var history: [(String, String)] = []
     }
 
+    /// 翻译缓存的键：用哪个服务和模型，加上第一次请求的完整内容（场景、术语、资料、语言方向都在里面）。
+    /// 带图片的请求不缓存，返回 nil。
+    static func cacheKey(text: String, context: String?, scene: TranslationScene?, retrieval: Retrieval,
+                         plan: TranslationPlan, memory: Bool) -> String {
+        let provider = Settings.provider
+        let request = makeRequest(text: text, context: context, image: nil, scene: scene, retrieval: retrieval,
+                                  plan: plan, correction: nil, memory: memory)
+        let service = [provider.rawValue, Settings.model(for: provider), Settings.baseURL(for: provider),
+                       provider == .bedrock ? Settings.bedrockRegion : "", provider == .claudeCLI ? Settings.cliPath : ""]
+        return (service + [request.system, request.text] + request.examples.flatMap { [$0.0, $0.1] })
+            .joined(separator: "\u{1F}")
+    }
+
     /// 拼出系统提示和用户消息：铁律 + 模式规则 + 场景要求 + 术语表 / 资料片段 (+ 重翻时的纠正说明)。
     private static func makeRequest(text: String, context: String?, image: ImageAttachment?,
                                     scene: TranslationScene?, retrieval: Retrieval,

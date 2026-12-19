@@ -171,6 +171,46 @@ enum TranslationCheck {
     }
 }
 
+/// 翻译结果缓存：同样的原文、方向、场景、术语和服务再翻一次时直接给出上次的结果，不再请求模型。
+/// 只放通过检查的普通翻译；改写、回复助手、追问不经过这里。只存在内存里，退出就清空（查词历史关掉时也不会留在硬盘上）。
+@MainActor
+final class TranslationCache {
+    static let shared = TranslationCache()
+    static let capacity = 500
+
+    init() {}
+
+    private var results: [String: Translator.Result] = [:]
+    /// 最近用过的在最后
+    private var order: [String] = []
+
+    func result(for key: String) -> Translator.Result? {
+        guard var hit = results[key] else { return nil }
+        touch(key)
+        hit.attempts = 1
+        return hit
+    }
+
+    func store(_ result: Translator.Result, for key: String) {
+        if results.updateValue(result, forKey: key) == nil, results.count > Self.capacity {
+            results[order.removeFirst()] = nil
+        }
+        touch(key)
+    }
+
+    func removeAll() {
+        results = [:]
+        order = []
+    }
+
+    var count: Int { results.count }
+
+    private func touch(_ key: String) {
+        if let index = order.lastIndex(of: key) { order.remove(at: index) }
+        order.append(key)
+    }
+}
+
 /// 流式输出交给界面的节奏：每段新文字都整理、刷新一次没有必要（一秒能到几十上百段），
 /// 最多每 50 毫秒交一次；第一段马上交，最后的完整结果由调用方另外交。
 struct StreamThrottle {
@@ -204,19 +244,23 @@ extension Translator {
     }
 
     /// 翻译并检查：句子模式的输出不像译文时，带着原因自动重翻一次；两次都不过关就返回问题较少的那次。
+    /// - Parameter cached: 同样的请求翻过、结果也通过了检查时，直接用上次的结果（「重新翻译」和评测传 false）。
     /// - Parameter onUpdate: 流式进度（当前文字、第几次）。
     @MainActor
     static func translate(text: String, context: String? = nil, image: ImageAttachment? = nil,
                           scene: TranslationScene? = nil, retrieval: Retrieval = .empty,
                           pair: LanguagePair = Settings.languagePair, target: Language? = nil,
                           memory: Bool = false, passage: Bool = false, plan known: TranslationPlan? = nil,
-                          onUpdate: ((String, Int) -> Void)? = nil) async throws -> Result {
+                          cached: Bool = true, onUpdate: ((String, Int) -> Void)? = nil) async throws -> Result {
         var plan = known ?? TranslationPlan(text, pair: pair, target: target)
         // 整篇文档里的短标题也按句子翻，不出词典条目
         if passage { plan.mode = .passage }
         let checked = image == nil && plan.mode == .passage
         // 「帮你记住」只给要学的外语单词：查自己母语（语言对的第一种）的词不需要
         let memory = memory && image == nil && plan.mode == .term && plan.source != plan.pair.primary
+        let key = image == nil ? cacheKey(text: text, context: context, scene: scene, retrieval: retrieval,
+                                          plan: plan, memory: memory) : nil
+        if cached, let key, let hit = TranslationCache.shared.result(for: key) { return hit }
         var correction: String?
         var best: Result?
         let cleaner = TranslationCheck.Cleaner(source: text)
@@ -232,7 +276,10 @@ extension Translator {
             let output = cleaner.clean(raw).trimmingCharacters(in: .whitespacesAndNewlines)
             let problems = checked ? TranslationCheck.problems(source: text, output: output, plan: plan) : []
             let result = Result(text: output, attempts: attempt, problems: problems)
-            if problems.isEmpty { return result }
+            if problems.isEmpty {
+                if let key { TranslationCache.shared.store(result, for: key) }
+                return result
+            }
             if best == nil || problems.count < best!.problems.count { best = result }
             correction = problems.joined(separator: "；")
         }

@@ -69,7 +69,7 @@ enum EvalMode {
                                 let pair = codes.count == 2 ? LanguagePair(primary: codes[0], secondary: codes[1]) : .default
                                 let result = try await Translator.translate(text: item.text, scene: scene, pair: pair,
                                                                             target: item.to.flatMap(Language.find),
-                                                                            memory: item.memory ?? false)
+                                                                            memory: item.memory ?? false, cached: false)
                                 output = result.text
                                 attempts = result.attempts
                             }

@@ -103,10 +103,12 @@ final class HistoryStore {
         file.save(entries)
     }
 
+    /// 清空历史时，内存里缓存的译文也一起清掉。
     func clear() {
         entries.removeAll()
         keys.removeAll()
         file.save(entries)
+        TranslationCache.shared.removeAll()
     }
 }
 
