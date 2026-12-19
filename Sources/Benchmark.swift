@@ -29,7 +29,7 @@ enum Benchmark {
         //    没配 API Key，请求在发出前就失败，量到的就是发请求之前的全部本地工作，外加译文回来后记进历史。
         let inputs = Self.inputs()
         let model = TranslationModel()
-        let perTranslation = median(rounds: 3) {
+        let perTranslation = await median(rounds: 3) {
             let start = DispatchTime.now()
             for text in inputs {
                 model.translate(Capture(text: text, context: "We saw \(text) in the quarterly report."))
@@ -44,7 +44,7 @@ enum Benchmark {
 
         // 3. 查词历史、生词本窗口：每一行都要问一次「在不在生词本里」
         let texts = HistoryStore.shared.entries.map(\.text)
-        report("vocabulary.contains", median(rounds: 3) {
+        report("vocabulary.contains", await median(rounds: 3) {
             let start = DispatchTime.now()
             var hits = 0
             for text in texts where VocabularyStore.shared.contains(text) { hits += 1 }
@@ -53,7 +53,7 @@ enum Benchmark {
         }, unit: "ms/2000 行")
 
         // 4. 资料库检索（翻译、改写、文档翻译每一段都要做）
-        report("knowledge.retrieve", median(rounds: 3) {
+        report("knowledge.retrieve", await median(rounds: 3) {
             let start = DispatchTime.now()
             for text in inputs { _ = KnowledgeStore.shared.retrieve(text: text, context: nil, sceneID: "general") }
             return elapsed(since: start) / Double(inputs.count)
@@ -68,24 +68,29 @@ enum Benchmark {
             return String(output[lower..<upper])
         }
         var streamed = ""
-        report("stream.clean", median(rounds: 3) {
+        report("stream.clean", await median(rounds: 3) {
             let start = DispatchTime.now()
             streamed = streamWorkload(chunks: chunks, source: source)
             return elapsed(since: start)
         }, unit: "ms/段译文")
         check(streamed == TranslationCheck.clean(output, source: source), "流式整理的最终结果和一次整理全文相同")
+        report("stream.clean.once", await median(rounds: 3) {
+            let start = DispatchTime.now()
+            for _ in 0..<100 { _ = cleanOnce(output, source: source) }
+            return elapsed(since: start) / 100
+        }, unit: "ms/次")
 
         // 6. 改写浮窗、用词习惯学习用的逐词对比
         let before = String(repeating: "Kindly review the attached document and share your feedback by Friday. ", count: 8)
         let after = before.replacingOccurrences(of: "Kindly", with: "Please").replacingOccurrences(of: "share", with: "send")
-        report("diff.pieces", median(rounds: 3) {
+        report("diff.pieces", await median(rounds: 3) {
             let start = DispatchTime.now()
             for _ in 0..<50 { _ = TextDiff.pieces(from: before, to: after) }
             return elapsed(since: start) / 50
         }, unit: "ms/次")
 
         // 7. 判断语言、单词还是句子（每次翻译、朗读都要做）
-        report("plan.detect", median(rounds: 3) {
+        report("plan.detect", await median(rounds: 3) {
             let start = DispatchTime.now()
             for text in inputs { _ = TranslationPlan(text) }
             return elapsed(since: start) / Double(inputs.count)
@@ -105,6 +110,11 @@ enum Benchmark {
         }
         _ = shown
         return TranslationCheck.clean(raw, source: source)
+    }
+
+    /// 整理一次完整的 2400 字译文。
+    static func cleanOnce(_ output: String, source: String) -> String {
+        TranslationCheck.clean(output, source: source)
     }
 
     // MARK: - 计时
