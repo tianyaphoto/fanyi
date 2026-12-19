@@ -7,3 +7,4 @@ tests/eval-results.json
 cloudflare/.wrangler/
 cloudflare/.dev.vars
 dsyms/
+Fanyi.entitlements
