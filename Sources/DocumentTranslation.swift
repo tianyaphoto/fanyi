@@ -440,33 +440,25 @@ final class DocumentTranslator {
         }
 
         let batches = DocumentSegmenter.batches(segments)
+        let jobs = batches.map { batch in (batch: batch, texts: batch.map { segments[$0].source }) }
         let terms = self.terms
         report("开始翻译，共 \(batches.count) 批")
         await withTaskGroup(of: BatchOutcome.self) { group in
             var next = 0
-            func add(_ batch: [Int]) {
-                let texts = batch.map { segments[$0].source }
-                group.addTask { await Self.translate(batch: batch, texts: texts, target: target, terms: terms, scene: scene) }
-            }
-            while next < min(Self.parallel, batches.count) {
-                add(batches[next])
+            while next < min(Self.parallel, jobs.count) {
+                let job = jobs[next]
+                group.addTask { await Self.translate(batch: job.batch, texts: job.texts, target: target, terms: terms, scene: scene) }
                 next += 1
             }
             while let outcome = await group.next() {
-                for (index, text) in outcome.translations where segments.indices.contains(index) {
-                    segments[index].translation = text
-                    segments[index].failed = nil
-                }
-                for (index, reason) in outcome.failures where segments.indices.contains(index) {
-                    segments[index].failed = reason
-                }
-                report(outcome.failures.isEmpty ? "翻译中" : "有 \(outcome.failures.count) 段没翻好")
+                await self.apply(outcome)
                 if Task.isCancelled {
                     group.cancelAll()
                     continue
                 }
-                if next < batches.count {
-                    add(batches[next])
+                if next < jobs.count {
+                    let job = jobs[next]
+                    group.addTask { await Self.translate(batch: job.batch, texts: job.texts, target: target, terms: terms, scene: scene) }
                     next += 1
                 }
             }
@@ -478,6 +470,17 @@ final class DocumentTranslator {
         } else {
             report("全部翻完")
         }
+    }
+
+    private func apply(_ outcome: BatchOutcome) {
+        for (index, text) in outcome.translations where segments.indices.contains(index) {
+            segments[index].translation = text
+            segments[index].failed = nil
+        }
+        for (index, reason) in outcome.failures where segments.indices.contains(index) {
+            segments[index].failed = reason
+        }
+        report(outcome.failures.isEmpty ? "翻译中" : "有 \(outcome.failures.count) 段没翻好")
     }
 
     private func report(_ text: String) {
