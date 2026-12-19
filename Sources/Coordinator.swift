@@ -17,6 +17,7 @@ final class Coordinator {
     private func startMonitor() {
         monitor.onSelection = { [weak self] capture, point in
             guard let self else { return }
+            HTTP.warmUp()
             self.icon.show(near: point) { [weak self] origin in
                 self?.popup.show(capture, near: origin)
             }
@@ -107,6 +108,7 @@ final class Coordinator {
 
     func showInput() {
         icon.hide()
+        HTTP.warmUp()
         popup.showInput()
     }
 
@@ -122,6 +124,7 @@ final class Coordinator {
         let log = DiagnosticsLog.shared
         let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "未知应用"
         log.add("收到快捷键：翻译选中文字（\(app)）", category: .translate)
+        HTTP.warmUp()  // 读选中文字的同时连上模型服务
         Task {
             if let capture = await SelectionReader.capture(forceCopy: true) {
                 log.add("读到选中文字 \(capture.text.count) 字", category: .translate)
@@ -158,6 +161,7 @@ final class Coordinator {
     private func capture(copyOnly: Bool) {
         guard !capturing else { return }
         icon.hide()
+        if !copyOnly { HTTP.warmUp() }
         if !copyOnly { popup.close() }
 
         if !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
@@ -253,7 +257,8 @@ final class Coordinator {
     /// 本地 OCR。先用「英文优先 + 系统自动判断语言」认一遍；结果里一个汉字、假名、韩文都没有时，
     /// 再用「中文（或设置里的日语、韩语）优先」认一遍，认出的这类文字更多就用第二遍。
     /// 原因：自动判断有时会把整张中文截图判成英文，中文被认成「REE É ₩」之类的乱码（Claude 桌面版截图实际遇到过）。
-    nonisolated private static func recognizeText(in cgImage: CGImage) -> String {
+    /// - Parameter parallel: 两遍同时认（默认）；false 时先后认，只给性能基准对比用。
+    nonisolated static func recognizeText(in cgImage: CGImage, parallel: Bool = true) -> String {
         func run(cjkFirst: Bool) -> String {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
@@ -272,9 +277,20 @@ final class Coordinator {
             let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
             return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let first = run(cjkFirst: false)
+        // 两遍同时认（结果和先后认一样）：英文截图本来就要认两遍，这样只等一遍的时间
+        let lock = NSLock()
+        var passes = ["", ""]
+        if parallel {
+            DispatchQueue.concurrentPerform(iterations: 2) { index in
+                let text = run(cjkFirst: index == 1)
+                lock.withLock { passes[index] = text }
+            }
+        } else {
+            passes[0] = run(cjkFirst: false)
+            if ScriptProfile(passes[0]).wide == 0 { passes[1] = run(cjkFirst: true) }
+        }
+        let first = passes[0], second = passes[1]
         guard ScriptProfile(first).wide == 0 else { return first }
-        let second = run(cjkFirst: true)
         let profile = ScriptProfile(second)
         return Double(profile.wide) >= max(2, profile.total * 0.15) ? second : first
     }

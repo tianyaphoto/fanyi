@@ -120,6 +120,9 @@ final class TranslationModel {
                    fresh: Bool = false) {
         let text = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || capture.image != nil else { return }
+        // 同一段文字正在翻译时又按了一次：接着等这一次，不再发第二个请求
+        if !isRetry, isLoading, capture.image == nil, lastCapture?.image == nil, text == source,
+           capture.context == context, target == targetOverride { return }
         cancel()
         clearChat()
         if !isRetry { targetOverride = target }

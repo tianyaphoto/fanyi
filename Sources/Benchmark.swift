@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// 本地性能基准（不开窗口、不联网，必须给 FANYI_DATA_DIR）。
 /// `FANYI_SELFTEST=bench-seed` 先在临时目录里造一份「用了半年」的数据：2000 条查词历史、2000 条生词、
@@ -115,8 +115,70 @@ enum Benchmark {
         do { _ = try await Translator.translate(text: repeatText, cached: false) } catch { freshError = error.localizedDescription }
         check(freshError.contains("API Key"), "「重新翻译」不用缓存，照常发请求")
 
+        // 9. 同一段文字正在翻译时又按了一次快捷键：不再发第二个请求（查询次数只加一次）
+        let twice = "underwriting appetite \(UUID().uuidString.prefix(6))"
+        model.translate(Capture(text: twice))
+        model.translate(Capture(text: twice))
+        while model.isLoading { await Task.yield() }
+        check(HistoryStore.shared.entries.first { $0.text == twice }?.count == 1, "连按两次同一段文字只翻一次")
+
+        // 10. 截图识别：一张英文截图（要认两遍）先后认和同时认
+        let shot = Self.textImage("Claims must be submitted within 30 days of the incident.\nPlease attach the police report and receipts.")
+        var recognized = ""
+        report("ocr.english.sequential", await median(rounds: 3) {
+            let start = DispatchTime.now()
+            recognized = Coordinator.recognizeText(in: shot, parallel: false)
+            return elapsed(since: start)
+        }, unit: "ms/张")
+        var parallelText = ""
+        report("ocr.english.parallel", await median(rounds: 3) {
+            let start = DispatchTime.now()
+            parallelText = Coordinator.recognizeText(in: shot)
+            return elapsed(since: start)
+        }, unit: "ms/张")
+        check(recognized.contains("Claims") && parallelText == recognized, "同时认和先后认的结果相同：\(parallelText.prefix(40))")
+
+        // 11. 固定不变的提示前缀有多长（Anthropic 至少 512 个 token 才缓存；中文大约一字一个 token）
+        for (label, text) in [("term", "claim"), ("passage", repeatText)] {
+            let plan = TranslationPlan(text, pair: .default, target: .chinese)
+            let request = Translator.makeRequest(text: text, context: nil, image: nil, scene: nil, retrieval: .empty,
+                                                 plan: plan, correction: nil)
+            let prefix = request.system.count + request.examples.reduce(0) { $0 + $1.0.count + $1.1.count }
+            report("prompt.prefix.\(label)", Double(prefix), unit: "字")
+        }
+
+        // 12. 第一次请求要握手（DNS、TCP、TLS）；连接已在时直接发。预热就是把前一个时间挪到读选中文字的同时
+        for host in ["api.deepseek.com", "api.anthropic.com"] {
+            let session = URLSession(configuration: .ephemeral)
+            var request = URLRequest(url: URL(string: "https://\(host)")!, timeoutInterval: 10)
+            request.httpMethod = "HEAD"
+            var times: [Double] = []
+            for _ in 0..<3 {
+                let start = DispatchTime.now()
+                _ = try? await session.data(for: request)
+                times.append(elapsed(since: start))
+            }
+            report("connect.cold.\(host)", times[0], unit: "ms")
+            report("connect.warm.\(host)", times[1...].sorted()[0], unit: "ms")
+            session.invalidateAndCancel()
+        }
+
         print(ok ? "全部通过" : "有失败")
         return ok
+    }
+
+    /// 白底黑字的一张截图（Retina 两倍大小）。
+    static func textImage(_ text: String) -> CGImage {
+        let size = NSSize(width: 900, height: 160)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: size).fill()
+        (text as NSString).draw(in: NSRect(x: 20, y: 20, width: 860, height: 120),
+                                withAttributes: [.font: NSFont.systemFont(ofSize: 22), .foregroundColor: NSColor.black])
+        image.unlockFocus()
+        var rect = NSRect(origin: .zero, size: size)
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)!
     }
 
     /// 2400 字的译文按到达顺序交给界面的那段本地工作（和 Translator.translate 里一样：每 5 毫秒到一段）。

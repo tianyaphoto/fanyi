@@ -169,7 +169,7 @@ enum Translator {
     }
 
     /// 拼出系统提示和用户消息：铁律 + 模式规则 + 场景要求 + 术语表 / 资料片段 (+ 重翻时的纠正说明)。
-    private static func makeRequest(text: String, context: String?, image: ImageAttachment?,
+    static func makeRequest(text: String, context: String?, image: ImageAttachment?,
                                     scene: TranslationScene?, retrieval: Retrieval,
                                     plan: TranslationPlan, correction: String?, memory: Bool = false) -> Request {
         var system: String
@@ -296,13 +296,18 @@ enum Translator {
         }
         let model = try requireModel(provider)
 
-        var body: [String: Any] = [
-            "model": model,
-            "max_tokens": 16000,
-            "stream": true,
-            "system": input.system,
-            "messages": priorMessages(input) + [["role": "user", "content": claudeContent(input)]],
-        ]
+        var messages = priorMessages(input) + [["role": "user", "content": claudeContent(input)]]
+        var body: [String: Any] = ["model": model, "max_tokens": 16000, "stream": true, "system": input.system]
+        // 系统提示和示范对话每次都一样：让 Anthropic 缓存这段前缀，第二次起首字更快、这部分输入按一折计费。
+        // 只对官方地址开（别的网关不一定认这个字段）。
+        if URL(string: base)?.host == "api.anthropic.com" {
+            let mark: [String: Any] = ["type": "ephemeral"]
+            body["system"] = [["type": "text", "text": input.system, "cache_control": mark]]
+            if !input.examples.isEmpty, let text = messages[input.examples.count * 2 - 1]["content"] as? String {
+                messages[input.examples.count * 2 - 1]["content"] = [["type": "text", "text": text, "cache_control": mark]]
+            }
+        }
+        body["messages"] = messages
         // 翻译是简单任务，用低 effort 换取速度；旧的 4.5 系列不支持该参数。
         if !model.contains("haiku-4") && !model.contains("sonnet-4-5") {
             body["output_config"] = ["effort": "low"]
@@ -597,6 +602,22 @@ enum HTTP {
     }
 
     static let session = URLSession(configuration: .default, delegate: NoRedirect(), delegateQueue: nil)
+
+    @MainActor private static var warmed: (host: String, at: Date)?
+
+    /// 先连上模型服务（DNS、TCP、TLS）：按下快捷键或划词图标出现时调用，等选中的文字读出来再发请求，
+    /// 连接已经在了，不用再握手。只发一个不带密钥、不带内容的 HEAD，不计费；同一个服务 30 秒内只连一次。
+    @MainActor
+    static func warmUp(_ provider: Provider = Settings.provider) {
+        guard provider.isLLM, provider.kind != .cli,
+              let url = URL(string: Settings.baseURL(for: provider).trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme == "https", let host = url.host else { return }
+        if let warmed, warmed.host == host, Date().timeIntervalSince(warmed.at) < 30 { return }
+        warmed = (host, Date())
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.httpMethod = "HEAD"
+        session.dataTask(with: request).resume()
+    }
 }
 
 /// 查找本机的 claude 可执行文件（GUI App 没有终端的 PATH，需要自己找）。
