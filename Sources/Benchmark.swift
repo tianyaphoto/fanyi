@@ -1,0 +1,201 @@
+import Foundation
+
+/// `FANYI_SELFTEST=bench`：本地性能基准（不开窗口、不联网，必须给 FANYI_DATA_DIR）。
+/// 先在临时目录里造一份「用了半年」的数据：2000 条查词历史、2000 条生词、60 份资料（300 段）和 1000 条术语，
+/// 再量每条本地路径的耗时（取几轮的中位数）。网络和模型的时间不在里面：那部分代码改不快。
+@MainActor
+enum Benchmark {
+    static func run() async -> Bool {
+        guard let dir = ProcessInfo.processInfo.environment["FANYI_DATA_DIR"] else {
+            print("必须给 FANYI_DATA_DIR")
+            return false
+        }
+        let data = URL(fileURLWithPath: dir)
+        seed(in: data)
+        var ok = true
+        func check(_ condition: Bool, _ what: String) {
+            print("\(condition ? "✓" : "✗") \(what)")
+            if !condition { ok = false }
+        }
+
+        // 1. 冷启动后第一次用到各个数据（读文件、建索引）
+        report("launch.history", ms(HistoryStore.shared.entries.count))
+        report("launch.vocabulary", ms(VocabularyStore.shared.entries.count))
+        report("launch.knowledge", ms(KnowledgeStore.shared.documents.count))
+        check(HistoryStore.shared.entries.count == 2000 && VocabularyStore.shared.entries.count == 2000
+              && KnowledgeStore.shared.documents.count == 60, "造好的数据都读进来了")
+
+        // 2. 一次翻译在本地做的事（不联网）：选场景、查术语和资料、判断语言、记历史、查生词本、查系统词典……
+        //    没配 API Key，请求在发出前就失败，量到的就是发请求之前的全部本地工作，外加译文回来后记进历史。
+        let inputs = Self.inputs()
+        let model = TranslationModel()
+        let perTranslation = median(rounds: 3) {
+            let start = DispatchTime.now()
+            for text in inputs {
+                model.translate(Capture(text: text, context: "We saw \(text) in the quarterly report."))
+                while model.isLoading { await Task.yield() }
+                HistoryStore.shared.updateTranslation(text, translation: "译文：" + text)
+            }
+            return elapsed(since: start) / Double(inputs.count)
+        }
+        report("translate.local", perTranslation, unit: "ms/次")
+        check(model.errorMessage?.contains("API Key") == true, "请求在发出前失败（没有联网）：\(model.errorMessage ?? "")")
+        check(HistoryStore.shared.entries.first?.text == inputs.last, "最后一次查询排在历史最前面")
+
+        // 3. 查词历史、生词本窗口：每一行都要问一次「在不在生词本里」
+        let texts = HistoryStore.shared.entries.map(\.text)
+        report("vocabulary.contains", median(rounds: 3) {
+            let start = DispatchTime.now()
+            var hits = 0
+            for text in texts where VocabularyStore.shared.contains(text) { hits += 1 }
+            _ = hits
+            return elapsed(since: start)
+        }, unit: "ms/2000 行")
+
+        // 4. 资料库检索（翻译、改写、文档翻译每一段都要做）
+        report("knowledge.retrieve", median(rounds: 3) {
+            let start = DispatchTime.now()
+            for text in inputs { _ = KnowledgeStore.shared.retrieve(text: text, context: nil, sceneID: "general") }
+            return elapsed(since: start) / Double(inputs.count)
+        }, unit: "ms/次")
+
+        // 5. 流式输出：一段 2400 字的译文分 600 次到达（约 3 秒），每到一段都要整理一次再交给界面
+        let source = String(repeating: "The insurer shall settle the claim within seven days. ", count: 55)
+        let output = String(repeating: "保险公司应当在七日内赔付。", count: 185)
+        let chunks = stride(from: 0, to: output.count, by: 4).map { start -> String in
+            let lower = output.index(output.startIndex, offsetBy: start)
+            let upper = output.index(lower, offsetBy: 4, limitedBy: output.endIndex) ?? output.endIndex
+            return String(output[lower..<upper])
+        }
+        var streamed = ""
+        report("stream.clean", median(rounds: 3) {
+            let start = DispatchTime.now()
+            streamed = streamWorkload(chunks: chunks, source: source)
+            return elapsed(since: start)
+        }, unit: "ms/段译文")
+        check(streamed == TranslationCheck.clean(output, source: source), "流式整理的最终结果和一次整理全文相同")
+
+        // 6. 改写浮窗、用词习惯学习用的逐词对比
+        let before = String(repeating: "Kindly review the attached document and share your feedback by Friday. ", count: 8)
+        let after = before.replacingOccurrences(of: "Kindly", with: "Please").replacingOccurrences(of: "share", with: "send")
+        report("diff.pieces", median(rounds: 3) {
+            let start = DispatchTime.now()
+            for _ in 0..<50 { _ = TextDiff.pieces(from: before, to: after) }
+            return elapsed(since: start) / 50
+        }, unit: "ms/次")
+
+        // 7. 判断语言、单词还是句子（每次翻译、朗读都要做）
+        report("plan.detect", median(rounds: 3) {
+            let start = DispatchTime.now()
+            for text in inputs { _ = TranslationPlan(text) }
+            return elapsed(since: start) / Double(inputs.count)
+        }, unit: "ms/次")
+
+        print(ok ? "全部通过" : "有失败")
+        return ok
+    }
+
+    /// 2400 字的译文按到达顺序交给界面的那段本地工作。
+    static func streamWorkload(chunks: [String], source: String) -> String {
+        var raw = ""
+        var shown = ""
+        for chunk in chunks {
+            raw += chunk
+            shown = TranslationCheck.clean(raw, source: source)
+        }
+        _ = shown
+        return TranslationCheck.clean(raw, source: source)
+    }
+
+    // MARK: - 计时
+
+    private static func elapsed(since start: DispatchTime) -> Double {
+        Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
+    }
+
+    private static func ms(_ work: @autoclosure () -> Int) -> Double {
+        let start = DispatchTime.now()
+        _ = work()
+        return elapsed(since: start)
+    }
+
+    private static func median(rounds: Int, _ work: () async -> Double) async -> Double {
+        var times: [Double] = []
+        for _ in 0..<rounds { times.append(await work()) }
+        return times.sorted()[times.count / 2]
+    }
+
+    private static func report(_ name: String, _ value: Double, unit: String = "ms") {
+        print(String(format: "bench %@ %.3f %@", name, value, unit))
+    }
+
+    // MARK: - 造数据
+
+    /// 固定种子的伪随机数，每次造出的数据一样。
+    private struct Seeded {
+        var state: UInt64
+        mutating func next(_ bound: Int) -> Int {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Int((state >> 33) % UInt64(bound))
+        }
+    }
+
+    private static let words = """
+    claim policy insurer premium deductible coverage underwriting actuarial reinsurance liability exclusion endorsement \
+    beneficiary settlement adjuster subrogation indemnity rider annuity broker renewal lapse surrender rollout deploy \
+    rollback incident latency throughput regression migration tenant compliance audit regulator mandate disclosure \
+    quarterly forecast revenue margin budget headcount roadmap milestone stakeholder escalation mitigation dependency \
+    redundant mitigate leverage streamline consolidate reconcile deprecate provision allocate benchmark threshold
+    """.split(separator: " ").map(String.init)
+
+    private static func phrase(_ rng: inout Seeded, _ count: Int) -> String {
+        (0..<count).map { _ in words[rng.next(words.count)] }.joined(separator: " ")
+    }
+
+    /// 200 次翻译：一半单词（多数查过）、三成句子、两成整段。
+    static func inputs() -> [String] {
+        var rng = Seeded(state: 42)
+        return (0..<200).map { index in
+            switch index % 10 {
+            case 0..<5: return index % 3 == 0 ? "term\(rng.next(2000))" : words[rng.next(words.count)]
+            case 5..<8: return phrase(&rng, 14).capitalized + "."
+            default: return (0..<6).map { _ in phrase(&rng, 18).capitalized + "." }.joined(separator: " ")
+            }
+        }
+    }
+
+    private struct SavedKnowledge: Codable {
+        var documents: [KnowledgeDocument]
+        var chunks: [KnowledgeChunk]
+        var glossary: String
+    }
+
+    private static func seed(in dir: URL) {
+        var rng = Seeded(state: 7)
+        let encoder = JSONEncoder()
+        let now = Date()
+        let history = (0..<2000).map { index in
+            HistoryEntry(text: "term\(index)", translation: "释义 \(index)：" + phrase(&rng, 20), count: 1 + rng.next(4),
+                         firstAt: now.addingTimeInterval(-Double(index) * 3600), lastAt: now.addingTimeInterval(-Double(index) * 600),
+                         context: phrase(&rng, 16), origin: "Safari：Quarterly report")
+        }
+        try? encoder.encode(history).write(to: dir.appendingPathComponent("history.json"))
+        let vocabulary = (0..<2000).map { index in
+            VocabEntry(text: index % 2 == 0 ? "term\(index)" : "word\(index)", translation: phrase(&rng, 12), context: phrase(&rng, 16))
+        }
+        try? encoder.encode(vocabulary).write(to: dir.appendingPathComponent("vocabulary.json"))
+        var documents: [KnowledgeDocument] = []
+        var chunks: [KnowledgeChunk] = []
+        for index in 0..<60 {
+            let doc = KnowledgeDocument(name: "资料 \(index).pdf", charCount: 3500, chunkCount: 5)
+            documents.append(doc)
+            for _ in 0..<5 {
+                let text = (0..<8).map { _ in phrase(&rng, 14).capitalized + "." }.joined(separator: " ")
+                chunks.append(KnowledgeChunk(docID: doc.id, text: text + " 理赔需要在三十天内提交材料。"))
+            }
+        }
+        let glossary = (0..<1000).map { "term\($0 * 2) = 术语\($0)" }.joined(separator: "\n")
+        try? encoder.encode(SavedKnowledge(documents: documents, chunks: chunks, glossary: glossary))
+            .write(to: dir.appendingPathComponent("knowledge.json"))
+    }
+}

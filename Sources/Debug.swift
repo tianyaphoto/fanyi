@@ -472,6 +472,8 @@ enum SelfTest {
                 try? await Task.sleep(for: .milliseconds(300))
             case "review":
                 ok = reviewRules()
+            case "bench":
+                ok = await Benchmark.run()
             case "reviewshot":
                 Windows.showReview()
                 try? await Task.sleep(for: .milliseconds(900))
