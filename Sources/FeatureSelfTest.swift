@@ -165,9 +165,9 @@ enum FeatureSelfTest {
         check(job.errorMessage?.contains("不支持") == true, "不支持的格式给出说明")
 
         // 9. 重构后行为不变：术语匹配、译文整理、流式节奏、存取
-        let terms = [GlossaryEntry(source: "API", target: "接口"), GlossaryEntry(source: "理赔", target: "claims"),
+        let sampleTerms = [GlossaryEntry(source: "API", target: "接口"), GlossaryEntry(source: "理赔", target: "claims"),
                      GlossaryEntry(source: "C++", target: "C 加加"), GlossaryEntry(source: " ", target: " ")]
-        let names = { (text: String) in KnowledgeStore.matchGlossary(terms, in: text).map(\.source) }
+        let names = { (text: String) in KnowledgeStore.matchGlossary(sampleTerms, in: text).map(\.source) }
         check(names("Call the api now") == ["API"] && names("a rapid fix").isEmpty, "术语表：英文按整词、不分大小写")
         check(names("这笔理赔") == ["理赔"] && names("file the CLAIMS") == ["理赔"], "术语表：中文直接匹配，也匹配译文")
         check(names("use C++.") == ["C++"] && names("接口和 API").first == "API", "术语表：带符号的词、同一段多个命中")
