@@ -257,8 +257,7 @@ final class Coordinator {
     /// 本地 OCR。先用「英文优先 + 系统自动判断语言」认一遍；结果里一个汉字、假名、韩文都没有时，
     /// 再用「中文（或设置里的日语、韩语）优先」认一遍，认出的这类文字更多就用第二遍。
     /// 原因：自动判断有时会把整张中文截图判成英文，中文被认成「REE É ₩」之类的乱码（Claude 桌面版截图实际遇到过）。
-    /// - Parameter parallel: 两遍同时认（默认）；false 时先后认，只给性能基准对比用。
-    nonisolated static func recognizeText(in cgImage: CGImage, parallel: Bool = true) -> String {
+    nonisolated static func recognizeText(in cgImage: CGImage) -> String {
         func run(cjkFirst: Bool) -> String {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
@@ -277,20 +276,10 @@ final class Coordinator {
             let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
             return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        // 两遍同时认（结果和先后认一样）：英文截图本来就要认两遍，这样只等一遍的时间
-        let lock = NSLock()
-        var passes = ["", ""]
-        if parallel {
-            DispatchQueue.concurrentPerform(iterations: 2) { index in
-                let text = run(cjkFirst: index == 1)
-                lock.withLock { passes[index] = text }
-            }
-        } else {
-            passes[0] = run(cjkFirst: false)
-            if ScriptProfile(passes[0]).wide == 0 { passes[1] = run(cjkFirst: true) }
-        }
-        let first = passes[0], second = passes[1]
+        // 两遍同时认试过：Vision 两个请求抢同一套硬件，反而更慢（CI 上 886 ms → 1219 ms），所以先后认
+        let first = run(cjkFirst: false)
         guard ScriptProfile(first).wide == 0 else { return first }
+        let second = run(cjkFirst: true)
         let profile = ScriptProfile(second)
         return Double(profile.wide) >= max(2, profile.total * 0.15) ? second : first
     }

@@ -122,21 +122,15 @@ enum Benchmark {
         while model.isLoading { await Task.yield() }
         check(HistoryStore.shared.entries.first { $0.text == twice }?.count == 1, "连按两次同一段文字只翻一次")
 
-        // 10. 截图识别：一张英文截图（要认两遍）先后认和同时认
+        // 10. 截图识别：一张英文截图（要认两遍）
         let shot = Self.textImage("Claims must be submitted within 30 days of the incident.\nPlease attach the police report and receipts.")
         var recognized = ""
-        report("ocr.english.sequential", await median(rounds: 3) {
+        report("ocr.english", await median(rounds: 3) {
             let start = DispatchTime.now()
-            recognized = Coordinator.recognizeText(in: shot, parallel: false)
+            recognized = Coordinator.recognizeText(in: shot)
             return elapsed(since: start)
         }, unit: "ms/张")
-        var parallelText = ""
-        report("ocr.english.parallel", await median(rounds: 3) {
-            let start = DispatchTime.now()
-            parallelText = Coordinator.recognizeText(in: shot)
-            return elapsed(since: start)
-        }, unit: "ms/张")
-        check(recognized.contains("Claims") && parallelText == recognized, "同时认和先后认的结果相同：\(parallelText.prefix(40))")
+        check(recognized.contains("Claims"), "截图认出了文字：\(recognized.prefix(40))")
 
         // 11. 固定不变的提示前缀有多长（Anthropic 至少 512 个 token 才缓存；中文大约一字一个 token）
         for (label, text) in [("term", "claim"), ("passage", repeatText)] {
