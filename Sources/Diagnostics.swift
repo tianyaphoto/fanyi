@@ -60,12 +60,10 @@ struct DiagnosticsView: View {
         VStack(alignment: .leading, spacing: Theme.gapS) {
             HStack {
                 Text("最近 \(log.entries.count) 条记录（这里最多显示 250 条；完整记录在日志文件里，只存在本机，不含原文、结果和密钥）")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                 Spacer()
                 Button(copied ? "已复制" : "复制全部") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(log.text, forType: .string)
+                    NSPasteboard.general.copy(log.text)
                     copied = true
                 }
                 .disabled(log.entries.isEmpty)
@@ -125,8 +123,7 @@ final class Toast {
         host.frame.size = host.fittingSize
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
-        let mouse = NSEvent.mouseLocation
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+        if let screen = FloatingPanel.screen(containing: NSEvent.mouseLocation) {
             let visible = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: visible.midX - panel.frame.width / 2, y: visible.maxY - panel.frame.height - 16))
         }
@@ -139,15 +136,9 @@ final class Toast {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 44),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
+        let panel = FloatingPanel.make(size: NSSize(width: 300, height: 44), level: .statusBar, key: false,
+                                       behavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .transient])
         panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         return panel
     }
 }

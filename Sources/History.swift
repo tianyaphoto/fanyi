@@ -22,30 +22,42 @@ final class HistoryStore {
 
     private(set) var entries: [HistoryEntry] = []
     @ObservationIgnored private let limit = 2000
-
-    @ObservationIgnored private let fileURL: URL = {
-        let dir = SelfTest.dataDirectory
-        return dir.appendingPathComponent("history.json")
-    }()
+    /// 和 entries 一一对应的查找键（去掉首尾空白、转小写），每次查词不用把 2000 条都重新转一遍。
+    @ObservationIgnored private var keys: [String] = []
+    /// 写文件在后台做：每查一个词都要写一次，2000 条历史编码、写盘不该卡住浮窗。
+    @ObservationIgnored private let file = BackgroundFile<[HistoryEntry]>(SelfTest.dataDirectory.appendingPathComponent("history.json"))
 
     private init() {
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder().decode([HistoryEntry].self, from: data) {
-            entries = decoded
-        }
+        entries = JSONStore.load([HistoryEntry].self, from: SelfTest.dataDirectory.appendingPathComponent("history.json")) ?? []
+        keys = entries.map { Self.key($0.text) }
     }
 
-    private func key(_ text: String) -> String {
+    private static func key(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func index(of text: String) -> Int? {
+        let k = Self.key(text)
+        return keys.firstIndex(of: k)
+    }
+
+    /// 改 entries 时 keys 跟着改。
+    private func insert(_ entry: HistoryEntry, at index: Int) {
+        entries.insert(entry, at: index)
+        keys.insert(Self.key(entry.text), at: index)
+    }
+
+    private func remove(at index: Int) -> HistoryEntry {
+        keys.remove(at: index)
+        return entries.remove(at: index)
     }
 
     /// 记录一次查询，返回这是第几次查（未开启历史时返回 0）。
     func record(_ text: String, context: String? = nil, origin: String? = nil) -> Int {
         guard Settings.historyEnabled else { return 0 }
-        let k = key(text)
         var entry: HistoryEntry
-        if let index = entries.firstIndex(where: { key($0.text) == k }) {
-            entry = entries.remove(at: index)
+        if let index = index(of: text) {
+            entry = remove(at: index)
             entry.count += 1
             entry.lastAt = Date()
             // 旧记录没有 firstOrigin：用覆盖前的上一次来源顶上
@@ -56,48 +68,47 @@ final class HistoryStore {
         }
         if let context { entry.context = context }
         if let origin { entry.origin = origin }
-        entries.insert(entry, at: 0)
-        if entries.count > limit { entries.removeLast(entries.count - limit) }
-        persist()
+        insert(entry, at: 0)
+        if entries.count > limit {
+            entries.removeLast(entries.count - limit)
+            keys.removeLast(keys.count - limit)
+        }
+        file.save(entries)
         return entry.count
     }
 
     /// 第一次查这个词的时间和来源。
     func firstSeen(_ text: String) -> (date: Date, origin: String?)? {
-        let k = key(text)
-        return entries.first(where: { key($0.text) == k }).map { ($0.firstAt, $0.firstOrigin) }
+        index(of: text).map { (entries[$0].firstAt, entries[$0].firstOrigin) }
     }
 
     func updateTranslation(_ text: String, translation: String) {
-        let k = key(text)
-        guard !translation.isEmpty, let index = entries.firstIndex(where: { key($0.text) == k }) else { return }
+        guard !translation.isEmpty, let index = index(of: text) else { return }
         entries[index].translation = translation
-        persist()
+        file.save(entries)
     }
 
     /// 删除一条，返回它原来的位置，供撤销时放回。
     @discardableResult
     func remove(id: HistoryEntry.ID) -> Int? {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
-        entries.remove(at: index)
-        persist()
+        _ = remove(at: index)
+        file.save(entries)
         return index
     }
 
     func restore(_ entry: HistoryEntry, at index: Int) {
         guard !entries.contains(where: { $0.id == entry.id }) else { return }
-        entries.insert(entry, at: min(max(index, 0), entries.count))
-        persist()
+        insert(entry, at: min(max(index, 0), entries.count))
+        file.save(entries)
     }
 
+    /// 清空历史时，内存里缓存的译文也一起清掉。
     func clear() {
         entries.removeAll()
-        persist()
-    }
-
-    private func persist() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        keys.removeAll()
+        file.save(entries)
+        TranslationCache.shared.removeAll()
     }
 }
 
@@ -211,14 +222,12 @@ struct HistoryView: View {
                         .lineLimit(1)
                     if vocabulary.contains(entry.text) {
                         Image(systemName: "star.fill")
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.favorite)
+                            .style(Theme.caption, Theme.favorite)
                             .accessibilityLabel("已在生词本中")
                     }
                 }
                 Text(entry.translation.replacingOccurrences(of: "\n", with: " "))
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -232,8 +241,7 @@ struct HistoryView: View {
                         .background(Capsule().fill(entry.count >= 3 ? Theme.repeated.opacity(0.25) : Theme.surface))
                 }
                 Text(entry.lastAt, format: .relative(presentation: .named))
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
             }
         }
         .padding(.vertical, 3)
@@ -242,10 +250,7 @@ struct HistoryView: View {
     @ViewBuilder
     private func actions(for entry: HistoryEntry) -> some View {
         favoriteButton(entry)
-        Button("复制原文") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(entry.text, forType: .string)
-        }
+        Button("复制原文") { NSPasteboard.general.copy(entry.text) }
         Divider()
         Button("删除", role: .destructive) { delete(entry) }
     }
@@ -310,8 +315,7 @@ struct HistoryView: View {
             }
         } else if !store.entries.isEmpty {
             Text("选择左侧的记录查看详情")
-                .font(Theme.body)
-                .foregroundStyle(.secondary)
+                .style(Theme.body, .secondary)
         } else {
             Color.clear
         }

@@ -70,10 +70,8 @@ final class ClipboardHistory {
 
     /// 把某一条放回剪贴板第一条。
     func promote(_ item: Item) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(item.text, forType: .string)
-        lastChange = pasteboard.changeCount
+        NSPasteboard.general.copy(item.text)
+        lastChange = NSPasteboard.general.changeCount
         add(item.text, app: item.app)
     }
 
@@ -86,17 +84,11 @@ final class ClipboardHistory {
 
 // MARK: - 弹出列表
 
-private final class ClipboardPanel: NSPanel {
-    var onEscape: (() -> Void)?
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onEscape?() }
-}
-
 @MainActor
 final class ClipboardPanelController {
     static let shared = ClipboardPanelController()
 
-    private var panel: ClipboardPanel?
+    private var panel: FloatingPanel?
     private let model = ClipboardPanelModel()
     /// 打开列表时的前台应用，选完后粘贴回这里。
     private var targetApp: NSRunningApplication?
@@ -114,8 +106,7 @@ final class ClipboardPanelController {
         self.panel = panel
         model.reset()
         let size = NSSize(width: 460, height: 420)
-        let mouse = NSEvent.mouseLocation
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+        if let screen = FloatingPanel.screen(containing: NSEvent.mouseLocation) {
             let visible = screen.visibleFrame
             panel.setFrame(NSRect(x: visible.midX - size.width / 2,
                                   y: visible.maxY - visible.height * 0.2 - size.height,
@@ -149,18 +140,9 @@ final class ClipboardPanelController {
         }
     }
 
-    private func makePanel() -> ClipboardPanel {
-        let panel = ClipboardPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 420),
-                                   styleMask: [.borderless, .nonactivatingPanel],
-                                   backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+    private func makePanel() -> FloatingPanel {
+        let panel = FloatingPanel.make(size: NSSize(width: 460, height: 420), level: .floating, key: true)
         panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.onEscape = { [weak self] in self?.close() }
         let root = ClipboardListView(model: model,
                                      onChoose: { [weak self] in self?.choose($0) },
@@ -219,8 +201,7 @@ private struct ClipboardListView: View {
                 Text(history.items.isEmpty
                      ? (ClipboardHistory.isEnabled ? "还没有记录。复制过的文字会出现在这里（最近 \(ClipboardHistory.limit) 条）。" : "剪贴板历史已在设置里关闭。")
                      : "没有找到包含「\(model.query)」的内容")
-                    .font(Theme.body)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.body, .secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding()
             } else {
@@ -242,8 +223,7 @@ private struct ClipboardListView: View {
             }
             Divider()
             Text("↑↓ 选择 · 回车或点击粘贴到当前输入框 · Esc 关闭 · 只保存在内存里，退出即清空")
-                .font(Theme.caption)
-                .foregroundStyle(.tertiary)
+                .style(Theme.caption, .tertiary)
                 .padding(.vertical, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -263,8 +243,7 @@ private struct ClipboardListView: View {
         let isSelected = index == model.selected
         return HStack(alignment: .top, spacing: Theme.gapS) {
             Text("\(index + 1)")
-                .font(Theme.caption)
-                .foregroundStyle(.tertiary)
+                .style(Theme.caption, .tertiary)
                 .frame(width: 16, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -273,8 +252,7 @@ private struct ClipboardListView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text([item.app, item.date.formatted(date: .omitted, time: .shortened), "\(item.text.count) 字"]
                         .compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
             }
         }
         .padding(.horizontal, Theme.gapS)

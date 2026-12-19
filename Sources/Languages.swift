@@ -11,6 +11,8 @@ struct Language: Hashable, Identifiable, Sendable {
     /// 英文名，写进提示词，避免模型把中文名理解偏
     let english: String
     let script: Script
+    /// 朗读用的系统语音代码
+    let speechCode: String
 
     var id: String { code }
 
@@ -28,22 +30,22 @@ struct Language: Hashable, Identifiable, Sendable {
     var countsByCharacter: Bool { script == .han || script == .japanese || script == .thai }
 
     static let all: [Language] = [
-        Language(code: "zh-Hans", name: "简体中文", english: "Simplified Chinese", script: .han),
-        Language(code: "zh-Hant", name: "繁体中文", english: "Traditional Chinese", script: .han),
-        Language(code: "en", name: "英语", english: "English", script: .latin),
-        Language(code: "ja", name: "日语", english: "Japanese", script: .japanese),
-        Language(code: "ko", name: "韩语", english: "Korean", script: .hangul),
-        Language(code: "vi", name: "越南语", english: "Vietnamese", script: .latin),
-        Language(code: "th", name: "泰语", english: "Thai", script: .thai),
-        Language(code: "id", name: "印尼语", english: "Indonesian", script: .latin),
-        Language(code: "ms", name: "马来语", english: "Malay", script: .latin),
-        Language(code: "fr", name: "法语", english: "French", script: .latin),
-        Language(code: "de", name: "德语", english: "German", script: .latin),
-        Language(code: "es", name: "西班牙语", english: "Spanish", script: .latin),
-        Language(code: "pt", name: "葡萄牙语", english: "Portuguese", script: .latin),
-        Language(code: "it", name: "意大利语", english: "Italian", script: .latin),
-        Language(code: "ru", name: "俄语", english: "Russian", script: .cyrillic),
-        Language(code: "ar", name: "阿拉伯语", english: "Arabic", script: .arabic),
+        Language(code: "zh-Hans", name: "简体中文", english: "Simplified Chinese", script: .han, speechCode: "zh-CN"),
+        Language(code: "zh-Hant", name: "繁体中文", english: "Traditional Chinese", script: .han, speechCode: "zh-TW"),
+        Language(code: "en", name: "英语", english: "English", script: .latin, speechCode: "en-US"),
+        Language(code: "ja", name: "日语", english: "Japanese", script: .japanese, speechCode: "ja-JP"),
+        Language(code: "ko", name: "韩语", english: "Korean", script: .hangul, speechCode: "ko-KR"),
+        Language(code: "vi", name: "越南语", english: "Vietnamese", script: .latin, speechCode: "vi-VN"),
+        Language(code: "th", name: "泰语", english: "Thai", script: .thai, speechCode: "th-TH"),
+        Language(code: "id", name: "印尼语", english: "Indonesian", script: .latin, speechCode: "id-ID"),
+        Language(code: "ms", name: "马来语", english: "Malay", script: .latin, speechCode: "ms-MY"),
+        Language(code: "fr", name: "法语", english: "French", script: .latin, speechCode: "fr-FR"),
+        Language(code: "de", name: "德语", english: "German", script: .latin, speechCode: "de-DE"),
+        Language(code: "es", name: "西班牙语", english: "Spanish", script: .latin, speechCode: "es-ES"),
+        Language(code: "pt", name: "葡萄牙语", english: "Portuguese", script: .latin, speechCode: "pt-BR"),
+        Language(code: "it", name: "意大利语", english: "Italian", script: .latin, speechCode: "it-IT"),
+        Language(code: "ru", name: "俄语", english: "Russian", script: .cyrillic, speechCode: "ru-RU"),
+        Language(code: "ar", name: "阿拉伯语", english: "Arabic", script: .arabic, speechCode: "ar-SA"),
     ]
 
     static let chinese = all[0]
@@ -52,29 +54,6 @@ struct Language: Hashable, Identifiable, Sendable {
     static func find(_ code: String) -> Language? {
         all.first { $0.code == code }
             ?? all.first { $0.code.hasPrefix(code + "-") || code.hasPrefix($0.code + "-") }
-    }
-
-    /// 朗读用的系统语音代码
-    var speechCode: String {
-        switch code {
-        case "zh-Hans": return "zh-CN"
-        case "zh-Hant": return "zh-TW"
-        case "en": return "en-US"
-        case "ja": return "ja-JP"
-        case "ko": return "ko-KR"
-        case "vi": return "vi-VN"
-        case "th": return "th-TH"
-        case "id": return "id-ID"
-        case "ms": return "ms-MY"
-        case "fr": return "fr-FR"
-        case "de": return "de-DE"
-        case "es": return "es-ES"
-        case "pt": return "pt-BR"
-        case "it": return "it-IT"
-        case "ru": return "ru-RU"
-        case "ar": return "ar-SA"
-        default: return code
-        }
     }
 }
 
@@ -158,8 +137,8 @@ struct ScriptProfile {
 
 /// 在本地判断原文是什么语言：先看书写系统，同一种书写系统的两种语言（例如越南语和英语）再交给系统的语言识别。
 enum LanguageDetector {
-    static func detect(_ text: String, pair: LanguagePair) -> Language? {
-        let profile = ScriptProfile(text)
+    static func detect(_ text: String, pair: LanguagePair, profile known: ScriptProfile? = nil) -> Language? {
+        let profile = known ?? ScriptProfile(text)
         guard profile.total > 0 else { return nil }
         let langs = pair.languages
         let pairHasChinese = langs.contains { $0.isChinese }
@@ -192,11 +171,7 @@ enum LanguageDetector {
     /// 同一种文字的几种候选（例如英语、印尼语、马来语）里挑一种。读入语言要系统识别得足够有把握才选，
     /// 否则算语言对里的那种：短句、专有名词多的句子常常分不清，算成英语也一样译成主要语言。
     static func recognize(_ text: String, among langs: [Language], preferring preferred: [Language]) -> Language? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.languageConstraints = langs.map { NLLanguage(rawValue: $0.code) }
-        recognizer.processString(text)
-        let hypotheses = recognizer.languageHypotheses(withMaximum: langs.count)
-        func p(_ lang: Language) -> Double { hypotheses[NLLanguage(rawValue: lang.code)] ?? 0 }
+        let p = hypotheses(text, among: langs)
         guard let best = langs.max(by: { p($0) < p($1) }) else { return nil }
         let pairOnes = langs.filter { preferred.contains($0) }
         guard !preferred.contains(best), let bestPair = pairOnes.max(by: { p($0) < p($1) }) else { return best }
@@ -205,21 +180,18 @@ enum LanguageDetector {
         return readMass >= 0.6 && readMass - p(bestPair) >= 0.2 ? best : bestPair
     }
 
-    /// 系统语言识别，限定在给出的几种语言里。
-    static func recognize(_ text: String, among langs: [Language]) -> Language? {
+    /// 系统语言识别，限定在给出的几种语言里：返回每种语言的把握（0–1）。
+    private static func hypotheses(_ text: String, among langs: [Language]) -> (Language) -> Double {
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = langs.map { NLLanguage(rawValue: $0.code) }
         recognizer.processString(text)
-        let hypotheses = recognizer.languageHypotheses(withMaximum: langs.count)
-        return langs.max { (hypotheses[NLLanguage(rawValue: $0.code)] ?? 0) < (hypotheses[NLLanguage(rawValue: $1.code)] ?? 0) }
+        let found = recognizer.languageHypotheses(withMaximum: langs.count)
+        return { found[NLLanguage(rawValue: $0.code)] ?? 0 }
     }
 
     /// 某种语言在系统识别里的把握（0–1），只在两种语言之间比较。
     static func probability(_ text: String, of lang: Language, versus other: Language) -> Double {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.languageConstraints = [NLLanguage(rawValue: lang.code), NLLanguage(rawValue: other.code)]
-        recognizer.processString(text)
-        return recognizer.languageHypotheses(withMaximum: 2)[NLLanguage(rawValue: lang.code)] ?? 0
+        hypotheses(text, among: [lang, other])(lang)
     }
 
     /// 不是语言对里的语言：猜一个，只用来调整单词 / 问句的判断和朗读。

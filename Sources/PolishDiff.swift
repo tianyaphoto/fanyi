@@ -17,11 +17,12 @@ enum TextDiff {
 
     /// 拆成词、空白、单个标点（中日韩文字按单字拆）。
     static func tokens(_ text: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: #"[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]|[\p{L}\p{N}_'’]+|\s+|."#,
-                                                   options: [.dotMatchesLineSeparators]) else { return [text] }
         let ns = text as NSString
-        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
+        return tokenPattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
     }
+
+    private static let tokenPattern = NSRegularExpression(#"[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]|[\p{L}\p{N}_'’]+|\s+|."#,
+                                                          [.dotMatchesLineSeparators])
 
     /// 逐词对比，相邻的同类片段合并。太长（各超过 3000 个词）时不比，直接返回 nil。
     static func pieces(from old: String, to new: String) -> [Piece]? {
@@ -149,8 +150,7 @@ private struct PolishPanelView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let note = outcome.note {
                     Text(note)
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                 }
                 if outcome.canReplace {
                     HStack(spacing: 6) {
@@ -181,8 +181,7 @@ private struct PolishPanelView: View {
                         .font(Theme.caption)
                     }
                     Text("再按一次改写快捷键，换下一种语气")
-                        .font(Theme.caption)
-                        .foregroundStyle(.tertiary)
+                        .style(Theme.caption, .tertiary)
                 }
             }
         }
@@ -241,16 +240,6 @@ private struct PolishPanelView: View {
 
 // MARK: - 浮窗窗口
 
-/// 点浮窗上的按钮不激活翻译神器、不抢走输入框的焦点。
-private final class PolishPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
-private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
 @MainActor
 final class PolishPanelController {
     static let shared = PolishPanelController()
@@ -304,8 +293,7 @@ final class PolishPanelController {
     static func origin(size: NSSize, anchor: NSRect?) -> NSPoint {
         let mouse = NSEvent.mouseLocation
         let probe = anchor.map { NSPoint(x: $0.midX, y: $0.midY) } ?? mouse
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(probe) }) ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let visible = FloatingPanel.screen(containing: probe)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         guard let anchor, anchor.width > 0, anchor.height > 0 else {
             return NSPoint(x: visible.midX - size.width / 2, y: visible.maxY - size.height - 16)
         }
@@ -317,46 +305,31 @@ final class PolishPanelController {
         return NSPoint(x: visible.midX - size.width / 2, y: visible.maxY - size.height - 16)
     }
 
+    /// 点浮窗上的按钮不激活翻译神器、不抢走输入框的焦点。
     private func makePanel() -> NSPanel {
-        let panel = PolishPanel(contentRect: NSRect(x: 0, y: 0, width: 456, height: 160),
-                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        let panel = FloatingPanel.make(size: NSSize(width: 456, height: 160), level: .statusBar, key: false,
+                                       behavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .transient])
         let view = PolishPanelView(model: model,
                                    onRevert: { PolishCoordinator.shared.revert() },
                                    onTone: { PolishCoordinator.shared.retone($0) },
                                    onAction: { PolishCoordinator.shared.rerun(.action($0)) },
                                    onClose: { [weak self] in self?.hide() })
-        let host = ClickThroughHost(rootView: view)
+        let host = FirstMouseHostingView(rootView: view)
         host.sizingOptions = [.preferredContentSize]
         panel.contentView = host
         return panel
     }
 
     /// 开发用（FANYI_DEMO_POLISH）：把浮窗内容画成图片。
-    func snapshot(to url: URL) {
-        guard let view = panel?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
-    }
+    func snapshot(to url: URL) { panel?.contentView?.writePNG(to: url) }
 }
 
 extension FocusTarget {
     /// 输入框在屏幕上的位置，换算成 Cocoa 坐标（原点在主屏左下角）。读不到时返回 nil。
     func frame() -> NSRect? {
-        guard let element else { return nil }
-        var positionRef: CFTypeRef?, sizeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionRef) == .success,
-              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeRef) == .success,
-              let positionRef, let sizeRef,
-              CFGetTypeID(positionRef) == AXValueGetTypeID(), CFGetTypeID(sizeRef) == AXValueGetTypeID() else { return nil }
-        var point = CGPoint.zero, size = CGSize.zero
-        guard AXValueGetValue(positionRef as! AXValue, .cgPoint, &point),
-              AXValueGetValue(sizeRef as! AXValue, .cgSize, &size),
+        guard let element,
+              let point = AX.unpack(AX.value(element, kAXPositionAttribute), .cgPoint, as: CGPoint.self, empty: .zero),
+              let size = AX.unpack(AX.value(element, kAXSizeAttribute), .cgSize, as: CGSize.self, empty: .zero),
               let primary = NSScreen.screens.first else { return nil }
         return NSRect(x: point.x, y: primary.frame.height - point.y - size.height, width: size.width, height: size.height)
     }

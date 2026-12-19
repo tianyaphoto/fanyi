@@ -84,11 +84,12 @@ jobs:
           BIN="$APP/Contents/MacOS/Fanyi"
 
           run_test() {
-            python3 -c 'import subprocess, sys
+            python3 -c 'import os, subprocess, sys
+          limit = int(os.environ.get("RUN_TIMEOUT", "60"))
           try:
-              completed = subprocess.run(sys.argv[1:], timeout=60)
+              completed = subprocess.run(sys.argv[1:], timeout=limit)
           except subprocess.TimeoutExpired:
-              print("timed out after 60s", file=sys.stderr)
+              print(f"timed out after {limit}s", file=sys.stderr)
               sys.exit(124)
           sys.exit(completed.returncode)' "$@"
           }
@@ -102,6 +103,15 @@ jobs:
           data="$(mktemp -d)"
           run_test env FANYI_SELFTEST=features FANYI_DATA_DIR="$data" "$BIN"
           rm -rf "$data"
+
+          echo "bench: local hot paths on a seeded data set (no network)"
+          data="$(mktemp -d)"
+          run_test env FANYI_SELFTEST=bench-seed FANYI_DATA_DIR="$data" "$BIN"
+          RUN_TIMEOUT=300 run_test env FANYI_SELFTEST=bench FANYI_DATA_DIR="$data" "$BIN" | tee "$RUNNER_TEMP/bench.txt"
+          rm -rf "$data"
+          start=$(python3 -c 'import time; print(time.time())')
+          for _ in 1 2 3 4 5; do run_test "$BIN" --cli version >/dev/null; done
+          python3 -c "import time; print('bench cli.launch %.1f ms/次' % ((time.time() - $start) * 200))"
 
           echo "cli: usage, version, bad arguments, no service configured"
           run_test "$BIN" --cli help > "$RUNNER_TEMP/cli-help.txt"

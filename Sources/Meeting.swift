@@ -39,11 +39,6 @@ enum MeetingLanguage: String, CaseIterable, Identifiable {
     }
 }
 
-struct MeetingError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
-}
-
 // MARK: - 语音识别
 
 /// 一路声音的识别。每一句用一个识别请求：说话停顿时结束这一句、开始下一句，这样字幕不会越积越长，也避开单个请求的时长上限。
@@ -141,7 +136,7 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 
     func start() async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first else { throw MeetingError(message: "没找到可以录制的屏幕") }
+        guard let display = content.displays.first else { throw AppError(message: "没找到可以录制的屏幕") }
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
         config.capturesAudio = true
@@ -182,7 +177,7 @@ final class MicrophoneCapture {
     func start(onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else { throw MeetingError(message: "没找到可以用的麦克风") }
+        guard format.sampleRate > 0 else { throw AppError(message: "没找到可以用的麦克风") }
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in onBuffer(buffer) }
         engine.prepare()
         try engine.start()
@@ -493,8 +488,7 @@ final class MeetingCaptions {
     }
 
     func copyAll() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(markdown, forType: .string)
+        NSPasteboard.general.copy(markdown)
         status = "已复制到剪贴板"
     }
 
@@ -505,15 +499,6 @@ final class MeetingCaptions {
 }
 
 // MARK: - 字幕浮窗
-
-private final class CaptionPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
-private final class CaptionHost<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
 
 private struct CaptionView: View {
     private var meeting: MeetingCaptions { .shared }
@@ -531,14 +516,12 @@ private struct CaptionView: View {
             }
             if meeting.segments.isEmpty && meeting.live.values.allSatisfy(\.isEmpty) {
                 Text("正在听…（会议里有人说话时这里显示双语字幕）")
-                    .font(Theme.body)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .style(Theme.body, .white.opacity(0.7))
             }
             HStack(spacing: Theme.gapS) {
                 Circle().fill(Color.red).frame(width: 7, height: 7)
                 Text("会议字幕 · \(MeetingCaptions.language.title)")
-                    .font(Theme.caption)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .style(Theme.caption, .white.opacity(0.6))
                 Spacer()
                 Button("结束并看记录") { MeetingCaptions.shared.stop() }
                     .font(Theme.caption)
@@ -556,8 +539,7 @@ private struct CaptionView: View {
     private func line(_ speaker: MeetingSpeaker, original: String, translation: String?, faded: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(speaker.title)：\(original)")
-                .font(Theme.body)
-                .foregroundStyle(.white.opacity(faded ? 0.65 : 0.85))
+                .style(Theme.body, .white.opacity(faded ? 0.65 : 0.85))
                 .lineLimit(2)
             if let translation, !translation.isEmpty {
                 Text(translation)
@@ -591,17 +573,10 @@ final class MeetingPanelController {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = CaptionPanel(contentRect: NSRect(x: 0, y: 0, width: 832, height: 230),
-                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
-        panel.hidesOnDeactivate = false
+        let panel = FloatingPanel.make(size: NSSize(width: 832, height: 230), level: .statusBar, key: false)
         panel.isMovableByWindowBackground = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         // 字幕从下往上长：内容放在底部
-        let host = CaptionHost(rootView: VStack { Spacer(minLength: 0); CaptionView() })
+        let host = FirstMouseHostingView(rootView: VStack { Spacer(minLength: 0); CaptionView() })
         panel.contentView = host
         return panel
     }
@@ -694,8 +669,7 @@ struct MeetingView: View {
                 Button("在访达中显示") { meeting.revealFile() }.disabled(meeting.segments.isEmpty)
             }
             Text("只录电脑播放的声音（和你选的麦克风），不录画面。语音识别用 macOS 自带的功能，支持时在本机完成；翻译和纪要用「翻译服务」里选的模型。转写和纪要存在本机。")
-                .font(Theme.caption)
-                .foregroundStyle(.tertiary)
+                .style(Theme.caption, .tertiary)
         }
         .padding(Theme.gapL)
         .frame(minWidth: 640, minHeight: 560)

@@ -18,12 +18,12 @@ struct TranslationPlan: Equatable, Sendable {
     init(_ raw: String, pair: LanguagePair = Settings.languagePair, target forced: Language? = nil) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         self.pair = pair
-        let detected = LanguageDetector.detect(text, pair: pair)
+        let profile = ScriptProfile(text)
+        let detected = LanguageDetector.detect(text, pair: pair, profile: profile)
         source = detected
         target = forced ?? pair.target(for: detected)
         forcedTarget = forced != nil
 
-        let profile = ScriptProfile(text)
         let sentenceEnd: Set<Character> = [".", "?", "!", "。", "？", "！", ";", "；", "…", "؟", "।"]
         let endsLikeSentence = text.last.map { sentenceEnd.contains($0) } ?? false
         let hasClausePunctuation = text.contains { "，,：:、،".contains($0) }
@@ -62,11 +62,12 @@ enum TranslationCheck {
     /// 原文里和提示词标签同名的写法（例如故意写一个 </text> 想提前结束原文）换成形状相近的书名号，
     /// 这样原文无论写什么都出不了 <text> 标签。
     static func neutralizeTags(_ text: String) -> String {
-        text.replacingOccurrences(of: #"<(/?)(text|context|glossary|reference|thread|points|preferences)\b"#, with: "‹$1$2",
-                                  options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: #"‹(/?)(text|context|glossary|reference|thread|points|preferences)([^>]*)>"#, with: "‹$1$2$3›",
-                                  options: [.regularExpression, .caseInsensitive])
+        guard text.contains("<") || text.contains("‹") else { return text }
+        return tagClose.replace(tagOpen.replace(text, with: "‹$1$2"), with: "‹$1$2$3›")
     }
+
+    private static let tagOpen = NSRegularExpression(#"<(/?)(text|context|glossary|reference|thread|points|preferences)\b"#, .caseInsensitive)
+    private static let tagClose = NSRegularExpression(#"‹(/?)(text|context|glossary|reference|thread|points|preferences)([^>]*)>"#, .caseInsensitive)
 
     /// 文字中汉字（以及假名、韩文）所占比例。字母按 4 个折算成 1 个“字”，不数标点、数字、空白。
     static func cjkRatio(_ text: String) -> Double {
@@ -132,27 +133,105 @@ enum TranslationCheck {
     }
 
     /// 去掉模型常加的多余格式：「译文：」前缀、整段外面的引号、原文没有的 Markdown 加粗和标题符号。
-    static func clean(_ output: String, source: String) -> String {
-        var text = output
-        if let range = text.range(of: #"^\s*(译文|翻译|中文译文|英文译文|Translation|Translated text)\s*[:：]\s*"#,
-                                  options: [.regularExpression, .caseInsensitive]) {
-            text.removeSubrange(range)
+    static func clean(_ output: String, source: String) -> String { Cleaner(source: source).clean(output) }
+
+    /// 同一段原文的译文要整理很多次（流式输出每到一段一次）：原文那一侧只看一次。
+    struct Cleaner {
+        private let sourceFirst: Character?
+        private let keepBold: Bool, keepUnderline: Bool, keepHeadings: Bool
+
+        init(source: String) {
+            sourceFirst = source.trimmingCharacters(in: .whitespacesAndNewlines).first
+            keepBold = source.contains("**")
+            keepUnderline = source.contains("__")
+            keepHeadings = source.components(separatedBy: .newlines).contains { $0.hasPrefix("#") }
         }
-        let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        let quotes: [(Character, Character)] = [("\"", "\""), ("“", "”"), ("「", "」"), ("'", "'")]
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for (open, close) in quotes where trimmed.count > 2 && trimmed.first == open && trimmed.last == close
-            && src.first != open && !trimmed.dropFirst().dropLast().contains(close) {
-            text = String(trimmed.dropFirst().dropLast())
-            break
+
+        private static let prefix = NSRegularExpression(#"^\s*(译文|翻译|中文译文|英文译文|Translation|Translated text)\s*[:：]\s*"#, .caseInsensitive)
+        private static let heading = NSRegularExpression(#"^#{1,6}\s+"#, .anchorsMatchLines)
+        private static let quotes: [(Character, Character)] = [("\"", "\""), ("“", "”"), ("「", "」"), ("'", "'")]
+
+        func clean(_ output: String) -> String {
+            var text = output
+            if let match = Self.prefix.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+               let range = Range(match.range, in: text) {
+                text.removeSubrange(range)
+            }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            for (open, close) in Self.quotes where trimmed.first == open && trimmed.last == close && sourceFirst != open
+                && trimmed.count > 2 && !trimmed.dropFirst().dropLast().contains(close) {
+                text = String(trimmed.dropFirst().dropLast())
+                break
+            }
+            if !keepBold { text = text.replacingOccurrences(of: "**", with: "") }
+            if !keepUnderline { text = text.replacingOccurrences(of: "__", with: "") }
+            if !keepHeadings && text.contains("#") { text = Self.heading.replace(text, with: "") }
+            return text
         }
-        if !source.contains("**") { text = text.replacingOccurrences(of: "**", with: "") }
-        if !source.contains("__") { text = text.replacingOccurrences(of: "__", with: "") }
-        let sourceHasHeadings = source.components(separatedBy: .newlines).contains { $0.hasPrefix("#") }
-        if !sourceHasHeadings {
-            text = text.replacingOccurrences(of: #"(?m)^#{1,6}\s+"#, with: "", options: .regularExpression)
+    }
+}
+
+/// 翻译结果缓存：同样的原文、方向、场景、术语和服务再翻一次时直接给出上次的结果，不再请求模型。
+/// 只放通过检查的普通翻译；改写、回复助手、追问不经过这里。只存在内存里，退出就清空（查词历史关掉时也不会留在硬盘上）。
+@MainActor
+final class TranslationCache {
+    static let shared = TranslationCache()
+    static let capacity = 500
+
+    init() {}
+
+    private var results: [String: Translator.Result] = [:]
+    /// 最近用过的在最后
+    private var order: [String] = []
+
+    func result(for key: String) -> Translator.Result? {
+        guard var hit = results[key] else { return nil }
+        touch(key)
+        hit.attempts = 1
+        return hit
+    }
+
+    func store(_ result: Translator.Result, for key: String) {
+        if results.updateValue(result, forKey: key) == nil, results.count > Self.capacity {
+            results[order.removeFirst()] = nil
         }
-        return text
+        touch(key)
+    }
+
+    func removeAll() {
+        results = [:]
+        order = []
+    }
+
+    var count: Int { results.count }
+
+    private func touch(_ key: String) {
+        if let index = order.lastIndex(of: key) { order.remove(at: index) }
+        order.append(key)
+    }
+}
+
+/// 流式输出交给界面的节奏：每段新文字都整理、刷新一次没有必要（一秒能到几十上百段），
+/// 最多每 50 毫秒交一次；第一段马上交，最后的完整结果由调用方另外交。
+struct StreamThrottle {
+    static let interval: TimeInterval = 0.05
+    private var last: TimeInterval?
+
+    mutating func ready(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        if let last, now - last < Self.interval { return false }
+        last = now
+        return true
+    }
+}
+
+extension NSRegularExpression {
+    /// 写死在代码里的正则（写错是编程错误）。
+    convenience init(_ pattern: String, _ options: Options = []) {
+        try! self.init(pattern: pattern, options: options)
+    }
+
+    func replace(_ text: String, with template: String) -> String {
+        stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
     }
 }
 
@@ -165,33 +244,42 @@ extension Translator {
     }
 
     /// 翻译并检查：句子模式的输出不像译文时，带着原因自动重翻一次；两次都不过关就返回问题较少的那次。
+    /// - Parameter cached: 同样的请求翻过、结果也通过了检查时，直接用上次的结果（「重新翻译」和评测传 false）。
     /// - Parameter onUpdate: 流式进度（当前文字、第几次）。
     @MainActor
     static func translate(text: String, context: String? = nil, image: ImageAttachment? = nil,
                           scene: TranslationScene? = nil, retrieval: Retrieval = .empty,
                           pair: LanguagePair = Settings.languagePair, target: Language? = nil,
-                          memory: Bool = false, passage: Bool = false,
-                          onUpdate: (String, Int) -> Void = { _, _ in }) async throws -> Result {
-        var plan = TranslationPlan(text, pair: pair, target: target)
+                          memory: Bool = false, passage: Bool = false, plan known: TranslationPlan? = nil,
+                          cached: Bool = true, onUpdate: ((String, Int) -> Void)? = nil) async throws -> Result {
+        var plan = known ?? TranslationPlan(text, pair: pair, target: target)
         // 整篇文档里的短标题也按句子翻，不出词典条目
         if passage { plan.mode = .passage }
         let checked = image == nil && plan.mode == .passage
         // 「帮你记住」只给要学的外语单词：查自己母语（语言对的第一种）的词不需要
         let memory = memory && image == nil && plan.mode == .term && plan.source != plan.pair.primary
+        let key = image == nil ? cacheKey(text: text, context: context, scene: scene, retrieval: retrieval,
+                                          plan: plan, memory: memory) : nil
+        if cached, let key, let hit = TranslationCache.shared.result(for: key) { return hit }
         var correction: String?
         var best: Result?
+        let cleaner = TranslationCheck.Cleaner(source: text)
         for attempt in 1...2 {
             var raw = ""
+            var throttle = StreamThrottle()
             for try await chunk in stream(text: text, context: context, image: image, scene: scene,
                                           retrieval: retrieval, plan: plan, correction: correction, memory: memory) {
                 raw += chunk
-                onUpdate(TranslationCheck.clean(raw, source: text), attempt)
+                if let onUpdate, throttle.ready() { onUpdate(cleaner.clean(raw), attempt) }
             }
             try Task.checkCancellation()
-            let output = TranslationCheck.clean(raw, source: text).trimmingCharacters(in: .whitespacesAndNewlines)
+            let output = cleaner.clean(raw).trimmingCharacters(in: .whitespacesAndNewlines)
             let problems = checked ? TranslationCheck.problems(source: text, output: output, plan: plan) : []
             let result = Result(text: output, attempts: attempt, problems: problems)
-            if problems.isEmpty { return result }
+            if problems.isEmpty {
+                if let key { TranslationCache.shared.store(result, for: key) }
+                return result
+            }
             if best == nil || problems.count < best!.problems.count { best = result }
             correction = problems.joined(separator: "；")
         }

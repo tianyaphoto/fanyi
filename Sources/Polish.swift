@@ -197,11 +197,6 @@ enum PolishService {
         ]
     }
 
-    struct PolishError: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
-    }
-
     /// 改写一段文字。失败时抛错，调用方保留原文不动。
     @MainActor
     static func process(_ text: String, tone: PolishRules.Tone = .standard) async throws -> String {
@@ -234,12 +229,12 @@ enum PolishService {
         let raw = try await Translator.complete(built, timeout: timeout)
         try Task.checkCancellation()
         let cleaned = TranslationCheck.clean(raw, source: shield.masked).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { throw PolishError(message: "模型返回为空") }
+        guard !cleaned.isEmpty else { throw AppError(message: "模型返回为空") }
         guard let restored = shield.restore(cleaned) else {
-            throw PolishError(message: "模型改动了链接或代码的占位符，为安全起见没有写入")
+            throw AppError(message: "模型改动了链接或代码的占位符，为安全起见没有写入")
         }
         let problems = check(source: text, output: restored, job: job)
-        guard problems.isEmpty else { throw PolishError(message: "结果没通过检查（\(problems.joined(separator: "；"))）") }
+        guard problems.isEmpty else { throw AppError(message: "结果没通过检查（\(problems.joined(separator: "；"))）") }
         // 原文末尾有换行就保留
         return text.hasSuffix("\n") ? restored + "\n" : restored
     }
@@ -376,35 +371,23 @@ struct FocusTarget {
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(axApp, 0.3)
-        let window = ContextReader.element(axApp, kAXFocusedWindowAttribute)
-        let element = ContextReader.element(axApp, kAXFocusedUIElementAttribute)
+        let window = AX.element(axApp, kAXFocusedWindowAttribute)
+        let element = AX.element(axApp, kAXFocusedUIElementAttribute)
         if let element { AXUIElementSetMessagingTimeout(element, 0.3) }
         return FocusTarget(app: app, window: window, element: element)
     }
 
     var name: String { app.localizedName ?? app.bundleIdentifier ?? "当前应用" }
 
-    func value() -> String? {
-        guard let element else { return nil }
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success else { return nil }
-        return value as? String
-    }
+    func value() -> String? { element.flatMap { AX.string($0, kAXValueAttribute) } }
 
-    func selection() -> CFRange? {
-        guard let element else { return nil }
-        var ref: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &ref) == .success,
-              let ref, CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
-        var range = CFRange()
-        return AXValueGetValue(ref as! AXValue, .cfRange, &range) ? range : nil
-    }
+    func selection() -> CFRange? { element.flatMap { AX.range($0) } }
 
     var readable: Bool { value() != nil && selection() != nil }
 
     /// 写进日志的选区情况：只有长度和位置，没有文字内容。
     func selectionSummary() -> String {
-        let role = element.flatMap { ContextReader.string($0, kAXRoleAttribute) }
+        let role = element.flatMap { AX.string($0, kAXRoleAttribute) }
         let length = value().map { "\(($0 as NSString).length)" } ?? "读不到"
         let range = selection().map { "从 \($0.location) 起 \($0.length) 个" } ?? "读不到"
         return "\(role ?? "未知控件")，文字长度 \(length)，选区 \(range)"
@@ -569,15 +552,13 @@ final class PolishCoordinator {
             return false
         }
         guard let now = FocusTarget.current(), now.isSame(as: session.target) else {
-            pasteboard.clearContents()
-            pasteboard.setString(text, forType: .string)
+            pasteboard.copy(text)
             fail("\(what)：输入目标变了，没有自动替换。文字已在剪贴板里，可以手动粘贴", level: .warning)
             return false
         }
         if session.readable {
             guard let value = session.target.value(), sameText(value, session.result) else {
-                pasteboard.clearContents()
-                pasteboard.setString(text, forType: .string)
+                pasteboard.copy(text)
                 fail("\(what)：输入框里的内容已经不是上次的改写结果，没有自动替换。文字已在剪贴板里，可以手动粘贴", level: .warning)
                 return false
             }
@@ -591,8 +572,7 @@ final class PolishCoordinator {
         } else {
             try? await Task.sleep(for: .milliseconds(150))
         }
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        pasteboard.copy(text)
         KeySynth.press(kVK_ANSI_V)
         log.add("\(what)：已发送 ⌘A、⌘V")
         guard session.readable else { return true }
@@ -613,15 +593,13 @@ final class PolishCoordinator {
 
     func copyLastResult() {
         guard let lastResult else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(lastResult, forType: .string)
+        NSPasteboard.general.copy(lastResult)
         Toast.shared.show("上次的改写结果已复制到剪贴板")
     }
 
     func copyLastOriginal() {
         guard let lastOriginal else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(lastOriginal, forType: .string)
+        NSPasteboard.general.copy(lastOriginal)
         Toast.shared.show("上次的原文已复制到剪贴板，粘贴即可恢复")
     }
 
@@ -777,8 +755,7 @@ final class PolishCoordinator {
         }
         let blocker = await pasteBlocker(mode: mode, target: target, readable: readable,
                                          fieldAtCopy: fieldAtCopy, selectionAtCopy: selectionAtCopy)
-        pasteboard.clearContents()
-        pasteboard.setString(result, forType: .string)
+        pasteboard.copy(result)
         log.add("结果已写入剪贴板")
         if let blocker {
             fail("未自动粘贴：\(blocker)。结果已在剪贴板里，确认后可以手动粘贴", level: .warning)
@@ -826,8 +803,7 @@ final class PolishCoordinator {
     /// 等待期间切换了窗口或输入框也照样粘贴（用户就是想贴到当前位置；原输入框里的文字不会被替换）。
     private func pasteIntoCurrentField(_ result: String) async {
         let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(result, forType: .string)
+        pasteboard.copy(result)
         log.add("结果已写入剪贴板")
         guard await KeySynth.waitForRelease(timeout: 3) else {
             fail("一直有按键按着，没有自动粘贴。结果已在剪贴板里，可以手动粘贴", level: .warning)

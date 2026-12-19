@@ -63,7 +63,9 @@ final class KnowledgeStore {
     var lastError: String?
 
     @ObservationIgnored private var chunks: [KnowledgeChunk] = []
+    @ObservationIgnored private var chunkDocs: [UUID] = []
     @ObservationIgnored private var index = SearchIndex(chunks: [])
+    @ObservationIgnored private var matcher = GlossaryMatcher([])
 
     @ObservationIgnored private let fileURL = SelfTest.dataDirectory.appendingPathComponent("knowledge.json")
 
@@ -74,12 +76,12 @@ final class KnowledgeStore {
     }
 
     private init() {
-        if let data = try? Data(contentsOf: fileURL),
-           let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+        if let saved = JSONStore.load(Saved.self, from: fileURL) {
             documents = saved.documents
             chunks = saved.chunks
             glossaryText = saved.glossary
             glossary = Self.parseGlossary(saved.glossary)
+            matcher = GlossaryMatcher(glossary)
         }
         rebuildIndex()
     }
@@ -101,7 +103,7 @@ final class KnowledgeStore {
         guard !trimmed.isEmpty else { return .empty }
 
         var result = Retrieval()
-        result.glossary = Self.matchGlossary(glossary, in: trimmed)
+        result.glossary = matcher.matches(in: trimmed)
 
         let allowed = Set(documents.filter { doc in
             doc.enabled && (doc.sceneIDs.isEmpty || doc.sceneIDs.contains(sceneID))
@@ -112,7 +114,7 @@ final class KnowledgeStore {
         let query = trimmed.count < 60 ? [trimmed, context ?? ""].joined(separator: " ") : trimmed
         let names = Dictionary(documents.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         var budget = 3600
-        let docIDs = chunks.map(\.docID)
+        let docIDs = chunkDocs
         for hit in index.search(query, limit: 4, isAllowed: { allowed.contains(docIDs[$0]) }) where budget > 200 {
             var passage = chunks[hit].text
             if passage.count > min(budget, 1400) { passage = String(passage.prefix(min(budget, 1400))) + "…" }
@@ -124,34 +126,7 @@ final class KnowledgeStore {
 
     /// 术语表命中：英文按整词、不分大小写匹配原文；也匹配译文（中译英时）。
     nonisolated static func matchGlossary(_ entries: [GlossaryEntry], in text: String) -> [GlossaryEntry] {
-        let lower = text.lowercased()
-        var hits: [GlossaryEntry] = []
-        for entry in entries where hits.count < 40 {
-            if containsTerm(entry.source, in: lower) || containsTerm(entry.target, in: lower) {
-                hits.append(entry)
-            }
-        }
-        return hits
-    }
-
-    nonisolated private static func containsTerm(_ term: String, in lowerText: String) -> Bool {
-        let t = term.lowercased().trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { return false }
-        var searchRange = lowerText.startIndex..<lowerText.endIndex
-        while let range = lowerText.range(of: t, range: searchRange) {
-            // 英文词要求前后不是字母数字，避免 "API" 命中 "rapid"
-            let beforeOK = range.lowerBound == lowerText.startIndex
-                || !isWordChar(lowerText[lowerText.index(before: range.lowerBound)]) || !isWordChar(t.first!)
-            let afterOK = range.upperBound == lowerText.endIndex
-                || !isWordChar(lowerText[range.upperBound]) || !isWordChar(t.last!)
-            if beforeOK && afterOK { return true }
-            searchRange = range.upperBound..<lowerText.endIndex
-        }
-        return false
-    }
-
-    nonisolated private static func isWordChar(_ c: Character) -> Bool {
-        c.isASCII && (c.isLetter || c.isNumber)
+        GlossaryMatcher(entries).matches(in: text)
     }
 
     // MARK: - 术语表
@@ -159,6 +134,7 @@ final class KnowledgeStore {
     func setGlossary(_ text: String) {
         glossaryText = text
         glossary = Self.parseGlossary(text)
+        matcher = GlossaryMatcher(glossary)
         persist()
     }
 
@@ -286,13 +262,14 @@ final class KnowledgeStore {
 
     private func rebuildIndex() {
         index = SearchIndex(chunks: chunks.map(\.text))
+        chunkDocs = chunks.map(\.docID)
     }
 
     private func persist() {
         let saved = Saved(documents: documents, chunks: chunks, glossary: glossaryText)
         let url = fileURL
         Task.detached(priority: .utility) {
-            if let data = try? JSONEncoder().encode(saved) { try? data.write(to: url, options: .atomic) }
+            JSONStore.save(saved, to: url)
         }
     }
 
@@ -391,6 +368,61 @@ final class KnowledgeStore {
     }
 }
 
+/// 术语表匹配：每条术语的小写写法和首尾是不是字母数字只算一次（术语表改了才重算），
+/// 待翻译文字转成 NSString 也只转一次，几千条术语逐条查时不用反复转换。
+struct GlossaryMatcher {
+    private struct Term {
+        let text: String
+        let wordStart: Bool, wordEnd: Bool
+        init?(_ raw: String) {
+            let t = raw.lowercased().trimmingCharacters(in: .whitespaces)
+            guard let first = t.first, let last = t.last else { return nil }
+            text = t
+            wordStart = GlossaryMatcher.isWordChar(first)
+            wordEnd = GlossaryMatcher.isWordChar(last)
+        }
+    }
+
+    private let terms: [(entry: GlossaryEntry, source: Term?, target: Term?)]
+
+    init(_ entries: [GlossaryEntry]) {
+        terms = entries.map { ($0, Term($0.source), Term($0.target)) }
+    }
+
+    func matches(in text: String) -> [GlossaryEntry] {
+        guard !terms.isEmpty else { return [] }
+        let lower = text.lowercased()
+        let ns = NSString(string: lower)
+        var hits: [GlossaryEntry] = []
+        for term in terms where hits.count < 40 {
+            if Self.contains(term.source, in: lower, ns) || Self.contains(term.target, in: lower, ns) {
+                hits.append(term.entry)
+            }
+        }
+        return hits
+    }
+
+    private static func contains(_ term: Term?, in lower: String, _ ns: NSString) -> Bool {
+        guard let term else { return false }
+        var start = 0
+        while start < ns.length {
+            let found = ns.range(of: term.text, range: NSRange(location: start, length: ns.length - start))
+            guard found.location != NSNotFound, let range = Range(found, in: lower) else { return false }
+            // 英文词要求前后不是字母数字，避免 "API" 命中 "rapid"
+            let beforeOK = !term.wordStart || range.lowerBound == lower.startIndex
+                || !isWordChar(lower[lower.index(before: range.lowerBound)])
+            let afterOK = !term.wordEnd || range.upperBound == lower.endIndex || !isWordChar(lower[range.upperBound])
+            if beforeOK && afterOK { return true }
+            start = NSMaxRange(found)
+        }
+        return false
+    }
+
+    static func isWordChar(_ c: Character) -> Bool {
+        c.isASCII && (c.isLetter || c.isNumber)
+    }
+}
+
 /// BM25 倒排索引。中文用系统分词（NLTokenizer），英文按词并做简单的复数还原。
 struct SearchIndex: Sendable {
     private var postings: [String: [(chunk: Int, tf: Int)]] = [:]
@@ -399,8 +431,9 @@ struct SearchIndex: Sendable {
 
     init(chunks: [String]) {
         lengths = Array(repeating: 0, count: chunks.count)
+        let tokenizer = NLTokenizer(unit: .word) // 建一个分词器给所有段用：每段新建一个要多花好几倍时间
         for (i, text) in chunks.enumerated() {
-            let tokens = Self.tokens(text)
+            let tokens = Self.tokens(text, using: tokenizer)
             lengths[i] = tokens.count
             var counts: [String: Int] = [:]
             for token in tokens { counts[token, default: 0] += 1 }
@@ -442,8 +475,7 @@ struct SearchIndex: Sendable {
         "他", "她", "它", "们", "个", "上", "下", "中", "对", "为", "以", "将", "从", "到", "或", "并", "但", "不", "要",
     ]
 
-    static func tokens(_ text: String) -> [String] {
-        let tokenizer = NLTokenizer(unit: .word)
+    static func tokens(_ text: String, using tokenizer: NLTokenizer = NLTokenizer(unit: .word)) -> [String] {
         tokenizer.string = text
         var out: [String] = []
         tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in

@@ -34,11 +34,6 @@ enum CommandLineTool {
         var unifyTerms = true
     }
 
-    struct UsageError: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
-    }
-
     /// 解析 `--cli` 之后的参数（自测也用）。
     static func parse(_ args: [String]) throws -> Invocation {
         var invocation = Invocation()
@@ -60,7 +55,7 @@ enum CommandLineTool {
             rest = rest.dropFirst()
             if literal { words.append(arg); continue }
             func value() throws -> String {
-                guard let next = rest.first else { throw UsageError(message: "\(arg) 后面要跟一个值") }
+                guard let next = rest.first else { throw AppError(message: "\(arg) 后面要跟一个值") }
                 rest = rest.dropFirst()
                 return next
             }
@@ -70,7 +65,7 @@ enum CommandLineTool {
             case "--to", "-t":
                 let code = try value()
                 guard let language = Language.find(code) else {
-                    throw UsageError(message: "认不出语言「\(code)」。可以用：\(Language.all.map(\.code).joined(separator: " "))")
+                    throw AppError(message: "认不出语言「\(code)」。可以用：\(Language.all.map(\.code).joined(separator: " "))")
                 }
                 invocation.target = language
             case "--action", "-a":
@@ -85,7 +80,7 @@ enum CommandLineTool {
                 invocation.command = .help
             default:
                 if arg.hasPrefix("--") && arg.count > 2 && words.isEmpty {
-                    throw UsageError(message: "不认识的选项 \(arg)（要翻译以 -- 开头的文字，先单独写一个 --）")
+                    throw AppError(message: "不认识的选项 \(arg)（要翻译以 -- 开头的文字，先单独写一个 --）")
                 }
                 words.append(arg)
             }
@@ -118,7 +113,6 @@ enum CommandLineTool {
     /// 在 applicationDidFinishLaunching 里调用；跑完直接退出进程。
     @MainActor
     static func run() {
-        setvbuf(stdout, nil, _IOLBF, 0)
         NSApp.setActivationPolicy(.prohibited)
         let args = Array(CommandLine.arguments.dropFirst(2))
         Task { @MainActor in
@@ -257,7 +251,7 @@ enum CommandLineTool {
     }
 
     static func install() throws -> Installed {
-        guard let executable = Bundle.main.executablePath else { throw UsageError(message: "找不到 App 的程序文件") }
+        guard let executable = Bundle.main.executablePath else { throw AppError(message: "找不到 App 的程序文件") }
         let fm = FileManager.default
         for dir in installCandidates {
             let isHomeDir = dir.path.hasPrefix(fm.homeDirectoryForCurrentUser.path)
@@ -270,7 +264,7 @@ enum CommandLineTool {
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
             return Installed(url: file, needsPath: isHomeDir)
         }
-        throw UsageError(message: "没有可以写入的目录（试过 \(installCandidates.map(\.path).joined(separator: "、"))）")
+        throw AppError(message: "没有可以写入的目录（试过 \(installCandidates.map(\.path).joined(separator: "、"))）")
     }
 
     /// 已经装好的位置（设置页显示用）

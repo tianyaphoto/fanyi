@@ -563,8 +563,7 @@ final class DocumentTranslator {
 
     func copyTranslation() {
         let text = segments.map { $0.skip || $0.translation.isEmpty ? $0.source : $0.translation }.joined(separator: "\n\n")
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.general.copy(text)
         Toast.shared.show("译文已复制到剪贴板")
     }
 

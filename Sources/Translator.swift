@@ -155,8 +155,21 @@ enum Translator {
         var history: [(String, String)] = []
     }
 
+    /// 翻译缓存的键：用哪个服务和模型，加上第一次请求的完整内容（场景、术语、资料、语言方向都在里面）。
+    /// 带图片的请求不缓存，返回 nil。
+    static func cacheKey(text: String, context: String?, scene: TranslationScene?, retrieval: Retrieval,
+                         plan: TranslationPlan, memory: Bool) -> String {
+        let provider = Settings.provider
+        let request = makeRequest(text: text, context: context, image: nil, scene: scene, retrieval: retrieval,
+                                  plan: plan, correction: nil, memory: memory)
+        let service = [provider.rawValue, Settings.model(for: provider), Settings.baseURL(for: provider),
+                       provider == .bedrock ? Settings.bedrockRegion : "", provider == .claudeCLI ? Settings.cliPath : ""]
+        return (service + [request.system, request.text] + request.examples.flatMap { [$0.0, $0.1] })
+            .joined(separator: "\u{1F}")
+    }
+
     /// 拼出系统提示和用户消息：铁律 + 模式规则 + 场景要求 + 术语表 / 资料片段 (+ 重翻时的纠正说明)。
-    private static func makeRequest(text: String, context: String?, image: ImageAttachment?,
+    static func makeRequest(text: String, context: String?, image: ImageAttachment?,
                                     scene: TranslationScene?, retrieval: Retrieval,
                                     plan: TranslationPlan, correction: String?, memory: Bool = false) -> Request {
         var system: String
@@ -283,31 +296,28 @@ enum Translator {
         }
         let model = try requireModel(provider)
 
-        var body: [String: Any] = [
-            "model": model,
-            "max_tokens": 16000,
-            "stream": true,
-            "system": input.system,
-            "messages": priorMessages(input) + [["role": "user", "content": claudeContent(input)]],
-        ]
+        var messages = priorMessages(input) + [["role": "user", "content": claudeContent(input)]]
+        var body: [String: Any] = ["model": model, "max_tokens": 16000, "stream": true, "system": input.system]
+        // 系统提示和示范对话每次都一样：让 Anthropic 缓存这段前缀，第二次起首字更快、这部分输入按一折计费。
+        // 只对官方地址开（别的网关不一定认这个字段）。
+        if URL(string: base)?.host == "api.anthropic.com" {
+            let mark: [String: Any] = ["type": "ephemeral"]
+            body["system"] = [["type": "text", "text": input.system, "cache_control": mark]]
+            if !input.examples.isEmpty, let text = messages[input.examples.count * 2 - 1]["content"] as? String {
+                messages[input.examples.count * 2 - 1]["content"] = [["type": "text", "text": text, "cache_control": mark]]
+            }
+        }
+        body["messages"] = messages
         // 翻译是简单任务，用低 effort 换取速度；旧的 4.5 系列不支持该参数。
         if !model.contains("haiku-4") && !model.contains("sonnet-4-5") {
             body["output_config"] = ["effort": "low"]
         }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 120
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        var headers = ["x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json"]
         if fallbackModels.contains(model), URL(string: base)?.host == "api.anthropic.com" {
             body["fallbacks"] = "default"
-            request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+            headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        try await sse(request) { event in
+        try await sse(post(url, body, headers: headers)) { event in
             try handleClaudeEvent(event, onText: onText)
         }
     }
@@ -362,15 +372,9 @@ enum Translator {
             "messages": [["role": "system", "content": input.system]] + priorMessages(input)
                 + [["role": "user", "content": content]],
         ]
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 120
-        if !apiKey.isEmpty { request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        applyExtraHeaders(to: &request, provider: provider)
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        try await sse(request) { event in
+        var headers = ["Content-Type": "application/json"]
+        if !apiKey.isEmpty { headers["Authorization"] = "Bearer \(apiKey)" }
+        try await sse(post(url, body, headers: headers, extraFrom: provider)) { event in
             if let error = event["error"] as? [String: Any] {
                 throw TranslateError(message: "API 错误：\(error["message"] as? String ?? "未知错误")")
             }
@@ -408,20 +412,9 @@ enum Translator {
             "system": input.system,
             "messages": priorMessages(input) + [["role": "user", "content": claudeContent(input)]],
         ]
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 120
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if Settings.bedrockGatewayAuth == .bearer {
-            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        } else {
-            request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        }
-        applyExtraHeaders(to: &request, provider: provider)
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        let (data, response) = try await HTTP.session.data(for: request)
+        var headers = ["Content-Type": "application/json", "Accept": "application/json"]
+        if Settings.bedrockGatewayAuth == .bearer { headers["Authorization"] = "Bearer \(apiKey)" } else { headers["x-api-key"] = apiKey }
+        let (data, response) = try await HTTP.session.data(for: post(url, body, headers: headers, extraFrom: provider))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             throw TranslateError(message: describeHTTPError(status: status, body: String(data: data, encoding: .utf8) ?? ""))
@@ -440,12 +433,18 @@ enum Translator {
         onText(text)
     }
 
-    /// 设置里填的额外请求头（每行「名称: 值」）。认证头由 API Key 管理，这里忽略。
-    private static func applyExtraHeaders(to request: inout URLRequest, provider: Provider) {
-        for (name, value) in Settings.extraHeaders(for: provider)
-            where !["authorization", "x-api-key"].contains(name.lowercased()) {
+    /// POST 一段 JSON。extraFrom：再加上设置里给这个服务填的额外请求头（每行「名称: 值」；认证头由 API Key 管理，这里忽略）。
+    private static func post(_ url: URL, _ body: [String: Any], headers: [String: String], extraFrom provider: Provider? = nil) throws -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        let extra = provider.map { Settings.extraHeaders(for: $0) } ?? []
+        for (name, value) in extra where !["authorization", "x-api-key"].contains(name.lowercased()) {
             request.setValue(value, forHTTPHeaderField: name)
         }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
     }
 
     // MARK: - 本机 Claude Code（claude -p）
@@ -481,10 +480,7 @@ enum Translator {
         }
         // 在临时目录运行，避免加载某个项目的上下文；补全 PATH 让 claude 能找到 node。
         process.currentDirectoryURL = FileManager.default.temporaryDirectory
-        var env = ProcessInfo.processInfo.environment
-        let binDir = (executable as NSString).deletingLastPathComponent
-        env["PATH"] = [binDir, "/opt/homebrew/bin", "/usr/local/bin", env["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
-        process.environment = env
+        process.environment = ClaudeCLI.environment(for: executable)
 
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
@@ -606,6 +602,22 @@ enum HTTP {
     }
 
     static let session = URLSession(configuration: .default, delegate: NoRedirect(), delegateQueue: nil)
+
+    @MainActor private static var warmed: (host: String, at: Date)?
+
+    /// 先连上模型服务（DNS、TCP、TLS）：按下快捷键或划词图标出现时调用，等选中的文字读出来再发请求，
+    /// 连接已经在了，不用再握手。只发一个不带密钥、不带内容的 HEAD，不计费；同一个服务 30 秒内只连一次。
+    @MainActor
+    static func warmUp(_ provider: Provider = Settings.provider) {
+        guard provider.isLLM, provider.kind != .cli,
+              let url = URL(string: Settings.baseURL(for: provider).trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme == "https", let host = url.host else { return }
+        if let warmed, warmed.host == host, Date().timeIntervalSince(warmed.at) < 30 { return }
+        warmed = (host, Date())
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.httpMethod = "HEAD"
+        session.dataTask(with: request).resume()
+    }
 }
 
 /// 查找本机的 claude 可执行文件（GUI App 没有终端的 PATH，需要自己找）。
@@ -614,26 +626,37 @@ enum ClaudeCLI {
     private static var safeMode: [String: Bool] = [:]
     private static let lock = NSLock()
 
+    /// claude 所在目录和 Homebrew 的目录放进 PATH（GUI App 没有终端的 PATH），claude 才找得到 node。
+    static func environment(for executable: String) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = [(executable as NSString).deletingLastPathComponent, "/opt/homebrew/bin", "/usr/local/bin",
+                       env["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
+        return env
+    }
+
+    /// 运行一个命令，等它结束，返回标准输出；启动不了时返回 nil。
+    private static func output(_ path: String, _ arguments: [String], environment: [String: String]? = nil) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.environment = environment
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
     /// 这个版本的 claude 支不支持 --safe-mode（看一次 --help，按路径缓存）。
     static func supportsSafeMode(_ executable: String) -> Bool {
         lock.lock()
         if let known = safeMode[executable] { lock.unlock(); return known }
         lock.unlock()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = ["--help"]
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = Pipe()
-        process.standardInput = FileHandle.nullDevice
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = [(executable as NSString).deletingLastPathComponent, "/opt/homebrew/bin", "/usr/local/bin",
-                       env["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
-        process.environment = env
-        guard (try? process.run()) != nil else { return false }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let supported = String(data: data, encoding: .utf8)?.contains("--safe-mode") ?? false
+        guard let help = output(executable, ["--help"], environment: environment(for: executable)) else { return false }
+        let supported = help.contains("--safe-mode")
         lock.lock()
         safeMode[executable] = supported
         lock.unlock()
@@ -660,17 +683,8 @@ enum ClaudeCLI {
         }
 
         // 兜底：问一下用户的登录 shell（能覆盖 nvm 等通过 .zshrc 配置 PATH 的情况）。
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-lic", "command -v claude"]
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = Pipe()
-        process.standardInput = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let lines = (String(data: data, encoding: .utf8) ?? "").split(separator: "\n").map(String.init)
+        guard let shell = output("/bin/zsh", ["-lic", "command -v claude"]) else { return nil }
+        let lines = shell.split(separator: "\n").map(String.init)
         if let found = lines.last(where: { $0.hasPrefix("/") && fm.isExecutableFile(atPath: $0) }) {
             cached = found
             return found

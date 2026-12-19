@@ -89,8 +89,9 @@ final class TranslationModel {
         speaker.delegate = speechDelegate
     }
 
+    /// 「重新翻译」：要一个新结果，不用缓存。
     func retry() {
-        if let lastCapture { translate(lastCapture, isRetry: true, sceneID: scene.id) }
+        if let lastCapture { translate(lastCapture, isRetry: true, sceneID: scene.id, fresh: true) }
     }
 
     /// 换一个目标语言重新翻译（不算新的查询）。nil 表示恢复自动。
@@ -115,9 +116,13 @@ final class TranslationModel {
 
     /// - Parameter sceneID: 指定场景；为 nil 时按来源自动选择。
     /// - Parameter target: 新查询一开始就指定的目标语言（fanyi:// 链接、服务菜单用）；nil 表示按语言对自动决定。
-    func translate(_ capture: Capture, isRetry: Bool = false, sceneID: String? = nil, target: Language? = nil) {
+    func translate(_ capture: Capture, isRetry: Bool = false, sceneID: String? = nil, target: Language? = nil,
+                   fresh: Bool = false) {
         let text = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || capture.image != nil else { return }
+        // 同一段文字正在翻译时又按了一次：接着等这一次，不再发第二个请求
+        if !isRetry, isLoading, capture.image == nil, lastCapture?.image == nil, text == source,
+           capture.context == context, target == targetOverride { return }
         cancel()
         clearChat()
         if !isRetry { targetOverride = target }
@@ -131,8 +136,9 @@ final class TranslationModel {
         let system = !Settings.provider.isLLM
         usedSystemTranslation = system
         retrieval = text.isEmpty || system ? .empty : KnowledgeStore.shared.retrieve(text: text, context: capture.context, sceneID: scene.id)
-        targetLanguage = text.isEmpty && targetOverride == nil
-            ? nil : TranslationPlan(text, target: targetOverride).target
+        // 判断一次语言就够了：浮窗显示的目标语言、系统翻译和大模型翻译都用这一份
+        let plan = text.isEmpty ? nil : TranslationPlan(text, target: targetOverride)
+        targetLanguage = plan?.target ?? targetOverride
         attempt = 1
         qualityWarning = nil
         result = ""
@@ -154,8 +160,8 @@ final class TranslationModel {
         if system {
             task = Task {
                 do {
-                    guard !text.isEmpty else { throw TranslateError(message: "截图中没有识别到文字。") }
-                    let output = try await SystemTranslator.translate(text, plan: TranslationPlan(text, target: targetOverride))
+                    guard let plan else { throw TranslateError(message: "截图中没有识别到文字。") }
+                    let output = try await SystemTranslator.translate(text, plan: plan)
                     if Task.isCancelled { return }
                     result = output
                     HistoryStore.shared.updateTranslation(text, translation: localDefinition.map { output + "\n" + $0 } ?? output)
@@ -177,7 +183,7 @@ final class TranslationModel {
             do {
                 let outcome = try await Translator.translate(
                     text: text, context: context, image: capture.image, scene: scene, retrieval: retrieval,
-                    target: targetOverride, memory: wantsMemory
+                    target: targetOverride, memory: wantsMemory, plan: plan, cached: !fresh
                 ) { [weak self] partial, attempt in
                     guard let self, !Task.isCancelled else { return }
                     // 第二次开始时清空第一次的输出，并说明为什么重翻
@@ -294,15 +300,12 @@ final class TranslationModel {
     }
 
     func copyResult() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(result.isEmpty ? (localDefinition ?? "") : result, forType: .string)
+        NSPasteboard.general.copy(result.isEmpty ? (localDefinition ?? "") : result)
     }
 
     /// 复制原文。截图翻译时是本地 OCR 识别出的文字。
     func copySource() {
-        guard !source.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(source, forType: .string)
+        if !source.isEmpty { NSPasteboard.general.copy(source) }
     }
 }
 
@@ -381,8 +384,7 @@ struct TranslationView: View {
                         }
                         if model.inputMode && model.source.isEmpty && model.errorMessage == nil {
                             Text("输入单词或句子后按 ↩ 翻译，⌥↩ 换行。")
-                                .font(Theme.body)
-                                .foregroundStyle(.secondary)
+                                .style(Theme.body, .secondary)
                         }
                         ChatTranscript(model: model)
                     }
@@ -450,26 +452,22 @@ struct TranslationView: View {
                     } else if model.isLong {
                         // 长文本：标题只放第一行和字数，全文在下面的「原文」里
                         Text(paragraphs(model.source).first ?? model.source)
-                            .font(Theme.body)
-                            .foregroundStyle(.secondary)
+                            .style(Theme.body, .secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .padding(.top, 3)
                         Text("共 \(model.source.count) 字 · \(paragraphs(model.source).count) 段")
-                            .font(Theme.caption)
-                            .foregroundStyle(.tertiary)
+                            .style(Theme.caption, .tertiary)
                             .monospacedDigit()
                     } else {
                         Text(model.source.isEmpty ? (model.fromImage ? "截图（看图翻译）" : "翻译神器") : model.source)
-                            .font(Theme.body)
-                            .foregroundStyle(.secondary)
+                            .style(Theme.body, .secondary)
                             .lineLimit(3)
                             .padding(.top, 3)
                     }
                     if let context = model.context {
                         Text(highlighted(context, term: model.source))
-                            .font(Theme.caption)
-                            .foregroundStyle(.secondary)
+                            .style(Theme.caption, .secondary)
                             .lineLimit(2)
                             .help(context)
                     }
@@ -577,8 +575,7 @@ struct TranslationView: View {
             Spacer(minLength: 0)
             if let origin = model.origin {
                 Text(displayOrigin(origin))
-                    .font(Theme.caption)
-                    .foregroundStyle(.tertiary)
+                    .style(Theme.caption, .tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(displayOrigin(origin))
@@ -679,8 +676,7 @@ struct TranslationView: View {
                     VStack(alignment: .leading, spacing: Theme.gapXS) {
                         SectionLabel(passage.docName)
                         Text(passage.text)
-                            .font(Theme.caption)
-                            .foregroundStyle(.secondary)
+                            .style(Theme.caption, .secondary)
                             .lineLimit(8)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -710,8 +706,7 @@ struct TranslationView: View {
                 LineStack(text: model.source, font: Theme.body, color: .secondary)
             } else {
                 Text(paragraphs(model.source).joined(separator: " "))
-                    .font(Theme.body)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.body, .secondary)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -757,8 +752,7 @@ struct TranslationView: View {
                 }
                 if model.attempt > 1 && model.isLoading {
                     Label("第一次的输出不像译文，正在重新翻译…", systemImage: "arrow.triangle.2.circlepath")
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                 }
                 if let warning = model.qualityWarning, !model.isLoading {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -777,8 +771,7 @@ struct TranslationView: View {
                         Button("去设置") { Windows.showSettings(tab: .service) }
                             .buttonStyle(.link)
                     }
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
                 }
                 if canShowBilingual {
                     bilingualList
@@ -805,8 +798,7 @@ struct TranslationView: View {
                 SectionLabel("帮你记住")
                 if model.lookupCount >= 3 {
                     Text("第 \(model.lookupCount) 次查了，多看两眼")
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.caption, .secondary)
                         .monospacedDigit()
                 }
             }
@@ -814,8 +806,7 @@ struct TranslationView: View {
             if let seen = model.firstSeen {
                 let place = seen.origin.map { "，在\($0)" } ?? ""
                 Text("第一次遇到：\(seen.date.formatted(date: .abbreviated, time: .omitted))\(place)")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+                    .style(Theme.caption, .secondary)
             }
         }
         .padding(10)
@@ -828,8 +819,7 @@ struct TranslationView: View {
             ForEach(Array(zip(paragraphs(model.source), paragraphs(model.result)).enumerated()), id: \.offset) { _, pair in
                 VStack(alignment: .leading, spacing: Theme.gapXS) {
                     Text(pair.0)
-                        .font(Theme.body)
-                        .foregroundStyle(.secondary)
+                        .style(Theme.body, .secondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(pair.1)
@@ -912,8 +902,7 @@ struct ChipStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.caption)
-            .foregroundStyle(active ? Theme.accent : Color.secondary)
+            .style(Theme.caption, active ? Theme.accent : Color.secondary)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(Capsule().fill(active ? Theme.accent.opacity(0.15) : (hovering ? Theme.hover : Theme.surface)))

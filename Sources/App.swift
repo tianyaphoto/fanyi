@@ -3,15 +3,9 @@ import AppKit
 
 @main
 struct FanyiApp: App {
-    static let isDevRun = ProcessInfo.processInfo.environment["FANYI_EVAL"] != nil
-        || ProcessInfo.processInfo.environment["FANYI_DEMO_DIR"] != nil
-        || ProcessInfo.processInfo.environment["FANYI_POLISH_SELFTEST"] != nil
-        || ProcessInfo.processInfo.environment["FANYI_CLIPHIST_SELFTEST"] != nil
-        || ProcessInfo.processInfo.environment["FANYI_CLICK_SELFTEST"] != nil
-        || ProcessInfo.processInfo.environment["FANYI_AX_PROBE"] != nil
-        || ProcessInfo.processInfo.environment["FANYI_SELFTEST"] != nil
-        || ProcessInfo.processInfo.environment["FANYI_VERIFY"] != nil
-        || CommandLineTool.isActive
+    static let isDevRun = CommandLineTool.isActive
+        || ["FANYI_EVAL", "FANYI_DEMO_DIR", "FANYI_POLISH_SELFTEST", "FANYI_CLIPHIST_SELFTEST", "FANYI_CLICK_SELFTEST",
+            "FANYI_AX_PROBE", "FANYI_SELFTEST", "FANYI_VERIFY"].contains { ProcessInfo.processInfo.environment[$0] != nil }
 
     /// 带任何 `FANYI_` 环境变量的运行（评测、自测、演示）：不写真实日志、不记不发使用统计。
     static let hasDevEnvironment = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("FANYI_") }
@@ -106,6 +100,7 @@ private struct MenuContent: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        setvbuf(stdout, nil, _IOLBF, 0)  // 自测和命令行的输出逐行写出
         // fanyi 命令行：不开菜单栏图标、不注册快捷键，跑完就退出
         if CommandLineTool.isActive {
             Settings.registerDefaults()
@@ -146,25 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum Windows {
     private static var windows: [String: NSWindow] = [:]
 
-    static func showVocabulary() {
-        show(id: "vocabulary", title: "生词本", size: NSSize(width: 780, height: 520), resizable: true) {
-            VocabularyView()
-        }
-    }
+    static func showVocabulary() { show(id: "vocabulary", title: "生词本", size: NSSize(width: 780, height: 520)) { VocabularyView() } }
 
-    static func showHistory() {
-        show(id: "history", title: "查词历史", size: NSSize(width: 780, height: 520), resizable: true) {
-            HistoryView()
-        }
-    }
+    static func showHistory() { show(id: "history", title: "查词历史", size: NSSize(width: 780, height: 520)) { HistoryView() } }
 
     static func showReview() {
         // 每次打开都重新抽今天的词
         windows["review"]?.close()
         windows["review"] = nil
-        show(id: "review", title: "今日复习与统计", size: NSSize(width: 720, height: 500), resizable: true) {
-            ReviewView()
-        }
+        show(id: "review", title: "今日复习与统计", size: NSSize(width: 720, height: 500)) { ReviewView() }
     }
 
     /// 下载系统翻译的语言包（macOS 15 起才会走到这里）。
@@ -179,39 +164,19 @@ enum Windows {
         }
     }
 
-    static func showLibrary() {
-        show(id: "library", title: "场景与资料库", size: NSSize(width: 820, height: 580), resizable: true) {
-            LibraryView()
-        }
-    }
+    static func showLibrary() { show(id: "library", title: "场景与资料库", size: NSSize(width: 820, height: 580)) { LibraryView() } }
 
-    static func showReplyAssistant() {
-        show(id: "reply", title: "回复助手", size: NSSize(width: 600, height: 680), resizable: true) {
-            ReplyAssistantView()
-        }
-    }
+    static func showReplyAssistant() { show(id: "reply", title: "回复助手", size: NSSize(width: 600, height: 680)) { ReplyAssistantView() } }
 
-    static func showDocument() {
-        show(id: "document", title: "整篇文档翻译", size: NSSize(width: 900, height: 640), resizable: true) {
-            DocumentTranslationView()
-        }
-    }
+    static func showDocument() { show(id: "document", title: "整篇文档翻译", size: NSSize(width: 900, height: 640)) { DocumentTranslationView() } }
 
-    static func showMeeting() {
-        show(id: "meeting", title: "会议实时字幕", size: NSSize(width: 720, height: 640), resizable: true) {
-            MeetingView()
-        }
-    }
+    static func showMeeting() { show(id: "meeting", title: "会议实时字幕", size: NSSize(width: 720, height: 640)) { MeetingView() } }
 
     static func close(_ id: String) {
         windows[id]?.orderOut(nil)
     }
 
-    static func showDiagnostics() {
-        show(id: "diagnostics", title: "诊断日志", size: NSSize(width: 640, height: 460), resizable: true) {
-            DiagnosticsView()
-        }
-    }
+    static func showDiagnostics() { show(id: "diagnostics", title: "诊断日志", size: NSSize(width: 640, height: 460)) { DiagnosticsView() } }
 
     static func showOnboarding(step: Int = 1) {
         // 每次打开都从头开始
@@ -263,7 +228,7 @@ enum Windows {
     /// 已经打开过的窗口（自测截图用）。
     static func window(_ id: String) -> NSWindow? { windows[id] }
 
-    private static func show<V: View>(id: String, title: String, size: NSSize, resizable: Bool, @ViewBuilder content: () -> V) {
+    private static func show<V: View>(id: String, title: String, size: NSSize, resizable: Bool = true, @ViewBuilder content: () -> V) {
         if windows[id] == nil {
             var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
             if resizable { style.insert(.resizable) }

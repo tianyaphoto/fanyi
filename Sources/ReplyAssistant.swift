@@ -28,15 +28,13 @@ enum ThreadReader {
             visited += 1
             if let excluding, CFEqual(element, excluding) { return }
             AXUIElementSetMessagingTimeout(element, 0.2)
-            let role = ContextReader.string(element, kAXRoleAttribute) ?? ""
+            let role = AX.string(element, kAXRoleAttribute) ?? ""
             if skippedRoles.contains(role) { return }
-            if textRoles.contains(role), let value = ContextReader.string(element, kAXValueAttribute) {
+            if textRoles.contains(role), let value = AX.string(element, kAXValueAttribute) {
                 let line = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !line.isEmpty && line != lines.last { lines.append(line) }
             }
-            var children: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
-                  let list = children as? [AXUIElement] else { return }
+            guard let list = AX.value(element, kAXChildrenAttribute) as? [AXUIElement] else { return }
             for child in list { walk(child, depth: depth + 1) }
         }
 
@@ -226,8 +224,7 @@ final class ReplyAssistant {
 
     func copyDraft() {
         guard !draft.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(draft, forType: .string)
+        NSPasteboard.general.copy(draft)
         status = "已复制到剪贴板"
     }
 
@@ -236,8 +233,7 @@ final class ReplyAssistant {
         guard let target, !draft.isEmpty else { return }
         let text = draft
         let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        pasteboard.copy(text)
         Windows.close("reply")
         target.app.activate()
         task = Task { [weak self] in
@@ -345,8 +341,7 @@ struct ReplyAssistantView: View {
                     .disabled(model.draft.isEmpty || model.drafting)
             }
             Text("只读取当前窗口里看得到的文字，用「翻译服务」里选的模型处理；不会替你按发送。")
-                .font(Theme.caption)
-                .foregroundStyle(.tertiary)
+                .style(Theme.caption, .tertiary)
         }
         .padding(Theme.gapL)
         .frame(minWidth: 560, minHeight: 620)

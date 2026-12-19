@@ -74,10 +74,7 @@ enum DemoMode {
                         scroll.contentView.scroll(to: top); scroll.reflectScrolledClipView(scroll.contentView)
                     }
                     try? await Task.sleep(for: .milliseconds(300))
-                    if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                        view.cacheDisplay(in: view.bounds, to: rep)
-                        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("settings.png"))
-                    }
+                    view.writePNG(to: dir.appendingPathComponent("settings.png"))
                 }
                 NSApp.terminate(nil)
             }
@@ -172,7 +169,6 @@ enum PolishSelfTest {
     static var mode: String? { ProcessInfo.processInfo.environment["FANYI_POLISH_SELFTEST"] }
 
     static func run(_ mode: String) {
-        setvbuf(stdout, nil, _IOLBF, 0)
         let env = ProcessInfo.processInfo.environment
         let bundle = env["FANYI_SELFTEST_BUNDLE"] ?? ""
         print("辅助功能已授权：\(AXIsProcessTrusted())")
@@ -182,18 +178,12 @@ enum PolishSelfTest {
             up.post(tap: .cghidEventTap)
         }
         Task {
-            for _ in 0..<100 where NSWorkspace.shared.frontmostApplication?.bundleIdentifier != bundle {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle else {
-                print("测试窗口没有到最前面，放弃"); exit(2)
-            }
+            guard await waitForFrontmost(bundle) else { print("测试窗口没有到最前面，放弃"); exit(2) }
             try? await Task.sleep(for: .milliseconds(500))
             let polish = PolishCoordinator.shared
             if mode == "clipboard", let path = env["FANYI_SELFTEST_CLIPBOARD"],
                let text = try? String(contentsOfFile: path, encoding: .utf8) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+                NSPasteboard.general.copy(text)
                 polish.polishClipboard()
                 // FANYI_SELFTEST_SWITCH=<文件>：等待模型时打开另一个文档，模拟用户换了输入框
                 if let other = env["FANYI_SELFTEST_SWITCH"],
@@ -225,9 +215,7 @@ enum PolishSelfTest {
             }
             for entry in DiagnosticsLog.shared.entries { print("  \(entry.message)") }
             if let now = FocusTarget.current() {
-                var title: CFTypeRef?
-                if let window = now.window { AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title) }
-                print("当前窗口：\(title as? String ?? "?")；内容：\(now.value() ?? "（读不到）")")
+                print("当前窗口：\(now.window.flatMap { AX.string($0, kAXTitleAttribute) } ?? "?")；内容：\(now.value() ?? "（读不到）")")
             }
             exit(0)
         }
@@ -244,14 +232,12 @@ enum ClickSelfTest {
     static var button: String? { ProcessInfo.processInfo.environment["FANYI_CLICK_SELFTEST"] }
 
     static func run(_ button: String, popup: PopupController) {
-        setvbuf(stdout, nil, _IOLBF, 0)
         let screen = NSScreen.main?.visibleFrame ?? .zero
         popup.showDemo(Capture(text: "regression", context: "We caught a silent regression before release."),
                        result: "n. 回归；退步", sceneID: nil, near: NSPoint(x: screen.midX - 200, y: screen.midY + 150))
         Task {
             try? await Task.sleep(for: .milliseconds(1000))
-            guard let panel = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width > 100 }),
-                  let primary = NSScreen.screens.first else { print("浮窗没出现"); exit(2) }
+            guard let panel = PopupController.visiblePanel, let primary = NSScreen.screens.first else { print("浮窗没出现"); exit(2) }
             // 右上角按钮从右往左：关闭、固定、收藏、复制、朗读；每个 26 宽，右边距 8，纵向在顶部 10 + 12
             let index = ["close": 0, "pin": 1, "star": 2, "copy": 3, "speak": 4][button] ?? 4
             let x = panel.frame.maxX - 8 - CGFloat(index) * 26 - 13
@@ -281,7 +267,6 @@ enum DragSelfTest {
 
     @MainActor
     static func run(at point: CGPoint, monitor: SelectionMonitor) {
-        setvbuf(stdout, nil, _IOLBF, 0)
         monitor.onSelection = { capture, _ in
             print("划词读到：\(capture.text)")
             exit(0)
@@ -310,7 +295,6 @@ enum AXProbe {
     static var target: String? { ProcessInfo.processInfo.environment["FANYI_AX_PROBE"] }
 
     static func run(_ bundle: String) {
-        setvbuf(stdout, nil, _IOLBF, 0)
         print("辅助功能已授权：\(AXIsProcessTrusted())")
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first else {
             print("找不到 \(bundle)"); exit(2)
@@ -346,28 +330,21 @@ enum ClipboardSelfTest {
     static var bundle: String? { ProcessInfo.processInfo.environment["FANYI_CLIPHIST_SELFTEST"] }
 
     static func run(_ bundle: String) {
-        setvbuf(stdout, nil, _IOLBF, 0)
         print("辅助功能已授权：\(AXIsProcessTrusted())")
         ClipboardHistory.shared.start()
         Task {
-            for _ in 0..<100 where NSWorkspace.shared.frontmostApplication?.bundleIdentifier != bundle {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle else { print("测试窗口没有到最前面"); exit(2) }
+            guard await waitForFrontmost(bundle) else { print("测试窗口没有到最前面"); exit(2) }
             for text in ["alpha 第一条", "beta 第二条：Please review the PR before Friday.", "gamma 第三条"] {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+                NSPasteboard.general.copy(text)
                 try? await Task.sleep(for: .milliseconds(700))
             }
             print("历史：\(ClipboardHistory.shared.items.map(\.text))")
             let controller = ClipboardPanelController.shared
             controller.show()
             try? await Task.sleep(for: .milliseconds(800))
-            if let dir = ProcessInfo.processInfo.environment["FANYI_DEMO_DIR"],
-               let panel = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width > 400 }),
-               let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                view.cacheDisplay(in: view.bounds, to: rep)
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cliphist.png"))
+            if let dir = ProcessInfo.processInfo.environment["FANYI_DEMO_DIR"] {
+                NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.frame.width > 400 }?.contentView?
+                    .writePNG(to: URL(fileURLWithPath: dir).appendingPathComponent("cliphist.png"))
             }
             let before = FocusTarget.current()?.value()
             // 真实按键：输入 beta，再回车
@@ -414,7 +391,6 @@ enum SelfTest {
     }
 
     static func run(_ name: String) {
-        setvbuf(stdout, nil, _IOLBF, 0)
         let env = ProcessInfo.processInfo.environment
         Task {
             var ok = true
@@ -472,6 +448,10 @@ enum SelfTest {
                 try? await Task.sleep(for: .milliseconds(300))
             case "review":
                 ok = reviewRules()
+            case "bench":
+                ok = await Benchmark.run()
+            case "bench-seed":
+                ok = Benchmark.seed()
             case "reviewshot":
                 Windows.showReview()
                 try? await Task.sleep(for: .milliseconds(900))
@@ -485,20 +465,15 @@ enum SelfTest {
                         }
                         try? await Task.sleep(for: .milliseconds(700))
                     }
-                    if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                        view.cacheDisplay(in: view.bounds, to: rep)
-                        try? rep.representation(using: .png, properties: [:])?.write(to: dataDirectory.appendingPathComponent("review.png"))
-                    }
+                    view.writePNG(to: dataDirectory.appendingPathComponent("review.png"))
                 }
             case "onboarding":
                 // 截引导窗口的某一步：FANYI_ONBOARDING_STEP=1|2|3，写到 FANYI_DATA_DIR 的 onboarding-<步>.png
                 let step = Int(env["FANYI_ONBOARDING_STEP"] ?? "1") ?? 1
                 Windows.showOnboarding(step: step)
                 try? await Task.sleep(for: .milliseconds(1500))
-                if let window = NSApp.windows.first(where: { $0.title == "欢迎使用翻译神器" }), let view = window.contentView,
-                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                    view.cacheDisplay(in: view.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?.write(to: dataDirectory.appendingPathComponent("onboarding-\(step).png"))
+                if let view = NSApp.windows.first(where: { $0.title == "欢迎使用翻译神器" })?.contentView {
+                    view.writePNG(to: dataDirectory.appendingPathComponent("onboarding-\(step).png"))
                 } else { ok = false }
             case "keys":
                 // 窗口里的标准按键：⌘F 到搜索框、↓ 选中一条、Delete 删除、⌘W 关窗口、⌘, 开设置。
@@ -556,8 +531,7 @@ enum SelfTest {
                 }
                 @MainActor func press(_ chars: String) -> Bool { keyEvent(.keyDown, chars, .command, in: window).map(EditShortcuts.handle) ?? false }
                 var text: String { (window.firstResponder as? NSText)?.string ?? "" }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("sonnet-paste-test", forType: .string)
+                NSPasteboard.general.copy("sonnet-paste-test")
                 if env["FANYI_PASTE_REAL"] != nil {
                     print("等待真按 ⌘V…")
                     try? await Task.sleep(for: .seconds(5))
@@ -583,12 +557,9 @@ enum SelfTest {
                 }
                 if !showWindow(named: which, env: env) { print("不认识的窗口：\(which)"); ok = false; break }
                 try? await Task.sleep(for: .milliseconds(1500))
-                if let window = Windows.window(which),
-                   let frameView = window.contentView?.superview,
-                   let rep = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) {
-                    frameView.cacheDisplay(in: frameView.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?
-                        .write(to: dataDirectory.appendingPathComponent("window-\(which)\(which == "settings" ? "-" + (env["FANYI_SETTINGS_TAB"] ?? "general") : "")-\(look).png"))
+                if let frameView = Windows.window(which)?.contentView?.superview {
+                    frameView.writePNG(to: dataDirectory.appendingPathComponent(
+                        "window-\(which)\(which == "settings" ? "-" + (env["FANYI_SETTINGS_TAB"] ?? "general") : "")-\(look).png"))
                 } else { ok = false }
             case "filelog":
                 // 客户端日志：FANYI_LOG_DIR=<临时目录>。检查能写进文件、换行压成一行、超过上限会换文件。
@@ -841,7 +812,6 @@ enum VerifyMode {
     }
 
     static func run(_ surface: String, popup: PopupController) {
-        setvbuf(stdout, nil, _IOLBF, 0)
         let env = ProcessInfo.processInfo.environment
         guard Bundle.main.bundleIdentifier != "com.local.fanyi" else { print("只能在换了 bundle id 的副本里跑"); exit(2) }
         guard let path = env["FANYI_VERIFY_DIR"] else { print("必须给 FANYI_VERIFY_DIR"); exit(2) }
@@ -882,6 +852,15 @@ enum VerifyMode {
             exit(0)
         }
     }
+}
+
+/// 等测试窗口到最前面（最多 10 秒）。
+@MainActor
+private func waitForFrontmost(_ bundle: String) async -> Bool {
+    for _ in 0..<100 where NSWorkspace.shared.frontmostApplication?.bundleIdentifier != bundle {
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+    return NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle
 }
 
 /// 读目录里的一个文本文件（去掉首尾空白）；没有这个文件返回 nil。

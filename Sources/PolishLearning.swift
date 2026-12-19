@@ -57,7 +57,7 @@ final class PolishLearning {
     @ObservationIgnored private let fileURL = SelfTest.dataDirectory.appendingPathComponent("polish-learning.json")
 
     private init() {
-        if let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+        if let saved = JSONStore.load(Saved.self, from: fileURL) {
             pairs = saved.pairs
             savedExamples = saved.examples
         }
@@ -230,8 +230,7 @@ final class PolishLearning {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(Saved(pairs: pairs, examples: savedExamples)) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        JSONStore.save(Saved(pairs: pairs, examples: savedExamples), to: fileURL)
     }
 }
 
@@ -276,8 +275,7 @@ struct PolishLearningEditor: View {
         }
         HStack {
             Text("已记下 \(learning.pairs.count) 处替换、\(learning.savedExamples.count) 条示范\(learning.lastNote.map { "。\($0)" } ?? "")")
-                .font(Theme.caption)
-                .foregroundStyle(.secondary)
+                .style(Theme.caption, .secondary)
             Spacer()
             Button("清空学到的内容") { learning.clearAll() }
                 .disabled(learning.pairs.isEmpty && learning.savedExamples.isEmpty)
