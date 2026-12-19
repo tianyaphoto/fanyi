@@ -3,6 +3,26 @@
     <channel>
         <title>Fanyi</title>
         <item>
+            <title>2.4</title>
+            <pubDate>Sat, 19 Dec 2026 09:39:18 +0800</pubDate>
+            <link>https://tianyaphoto.github.io/fanyi/</link>
+            <sparkle:version>18</sparkle:version>
+            <sparkle:shortVersionString>2.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>翻译神器 2.4</h3>
+<ul>
+  <li><b>改写看场合</b>：按你正在用的 App 和网址自动选语气（Slack 口语、邮件正式、GitHub / Jira 技术写法），并带上翻译场景、术语表、资料库和你自己攒下的用词习惯。</li>
+  <li><b>改写动作</b>（⌃⌥⌘A）：弹出菜单，一键改成周报、Jira 工单、给 AI 的指令、正式邮件，或译成中文。</li>
+  <li><b>回复助手</b>（⌃⌥⌘R）：先用中文总结对方要什么，再按你的中文要点起草英文回复，放回输入框。</li>
+  <li><b>会议实时字幕</b>（⌃⌥⌘M）：把电脑播放的英文会议声音实时转成中英双语字幕，可选同时听你的麦克风；结束后生成中文纪要。第一次用要允许语音识别和屏幕录制（录系统声音用）。</li>
+  <li><b>整篇文档翻译</b>：把 PDF、Word、Markdown 拖进新的文档翻译窗口，生成中英对照稿，可导出 Markdown 或 Word。</li>
+  <li><b>更多入口</b>：系统「服务」菜单、fanyi:// 链接、快捷指令，以及 <code>fanyi</code> 命令行（设置 → 通用里一键安装）。</li>
+  <li><b>东南亚三语</b>：设置里可以加「还要读的语言」，印尼语、马来语不再被当成英文。</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.4/Fanyi.zip" length="4199684" type="application/octet-stream" sparkle:edSignature="Y4GMsUsX0bZSxW9TRDp9CsYc9V2Wvnq9I8uIBb7zBpvZDem2qzhR3GhIW9p7rzA6ycFAc9SdkuDIpNjtDMllCA=="/>
+        </item>
+        <item>
             <title>2.3</title>
             <pubDate>Thu, 17 Dec 2026 23:09:01 +0800</pubDate>
             <link>https://tianyaphoto.github.io/fanyi/</link>
@@ -31,20 +51,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.2.1/Fanyi.zip" length="3437438" type="application/octet-stream" sparkle:edSignature="Tlrrg1YPwHZ0wIxhuqzgbjDY2s3xfTVFpUyqmmXQu4ceBxjQcpoG3WsGIz+0yE0lmkIsKYODH9y7BXW8uhErDw=="/>
-        </item>
-        <item>
-            <title>2.2</title>
-            <pubDate>Fri, 11 Dec 2026 00:39:03 +0800</pubDate>
-            <link>https://tianyaphoto.github.io/fanyi/</link>
-            <sparkle:version>15</sparkle:version>
-            <sparkle:shortVersionString>2.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h3>翻译神器 2.2</h3>
-<ul>
-  <li><b>匿名使用统计和闪退报告</b>：为了知道每天有多少人在用、哪里出了问题，App 每天最多发一条匿名统计（日期、版本、macOS 大版本、用的哪种翻译服务、翻译和改写各成功 / 失败几次、近 7 天用了几天），闪退后下次启动发一条闪退报告（版本、系统版本、出错位置）。不含原文、译文、API Key、文件路径和任何设备编号，服务器不保存 IP。不想发的话，在「设置 → 通用 → 隐私」里关掉，关了两样都不发。</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.2/Fanyi.zip" length="3431151" type="application/octet-stream" sparkle:edSignature="8SQmSFAZUuhJmaIrTWpflrHrYXtPuU/KYbCMww7+ruv7AMz+lr4Wj68nG0ziVXDAX+uyyYsUAQVOiEZfZQAYAA=="/>
         </item>
     </channel>
 </rss>
