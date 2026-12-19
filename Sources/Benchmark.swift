@@ -1,26 +1,29 @@
 import Foundation
 
-/// `FANYI_SELFTEST=bench`：本地性能基准（不开窗口、不联网，必须给 FANYI_DATA_DIR）。
-/// 先在临时目录里造一份「用了半年」的数据：2000 条查词历史、2000 条生词、60 份资料（300 段）和 1000 条术语，
-/// 再量每条本地路径的耗时（取几轮的中位数）。网络和模型的时间不在里面：那部分代码改不快。
+/// 本地性能基准（不开窗口、不联网，必须给 FANYI_DATA_DIR）。
+/// `FANYI_SELFTEST=bench-seed` 先在临时目录里造一份「用了半年」的数据：2000 条查词历史、2000 条生词、
+/// 60 份资料（300 段）和 1000 条术语；再用同一个目录跑 `FANYI_SELFTEST=bench`，量每条本地路径的耗时（取几轮的中位数）。
+/// 分两次跑：App 一启动就会读历史和生词本，数据要在启动前就在。网络和模型的时间不在里面：那部分代码改不快。
 @MainActor
 enum Benchmark {
+    static var dataDirectory: URL? { ProcessInfo.processInfo.environment["FANYI_DATA_DIR"].map { URL(fileURLWithPath: $0) } }
+
+    static func seed() -> Bool {
+        guard let dir = dataDirectory else { print("必须给 FANYI_DATA_DIR"); return false }
+        seed(in: dir)
+        print("数据造好了")
+        return true
+    }
+
     static func run() async -> Bool {
-        guard let dir = ProcessInfo.processInfo.environment["FANYI_DATA_DIR"] else {
-            print("必须给 FANYI_DATA_DIR")
-            return false
-        }
-        let data = URL(fileURLWithPath: dir)
-        seed(in: data)
+        guard dataDirectory != nil else { print("必须给 FANYI_DATA_DIR"); return false }
         var ok = true
         func check(_ condition: Bool, _ what: String) {
             print("\(condition ? "✓" : "✗") \(what)")
             if !condition { ok = false }
         }
 
-        // 1. 冷启动后第一次用到各个数据（读文件、建索引）
-        report("launch.history", ms(HistoryStore.shared.entries.count))
-        report("launch.vocabulary", ms(VocabularyStore.shared.entries.count))
+        // 1. 第一次用到资料库（读文件、建检索索引）：启动后的第一次翻译要等它
         report("launch.knowledge", ms(KnowledgeStore.shared.documents.count))
         check(HistoryStore.shared.entries.count == 2000 && VocabularyStore.shared.entries.count == 2000
               && KnowledgeStore.shared.documents.count == 60, "造好的数据都读进来了")
