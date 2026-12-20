@@ -81,7 +81,10 @@ final class LiveTranscriber: @unchecked Sendable {
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
-            let message = error?.localizedDescription
+            let message = error.map { error -> String in
+                let ns = error as NSError
+                return "\(ns.localizedDescription)（\(ns.domain) \(ns.code)）"
+            }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -90,12 +93,6 @@ final class LiveTranscriber: @unchecked Sendable {
                 }
             }
         }
-    }
-
-    func append(_ buffer: CMSampleBuffer) {
-        lock.lock()
-        request?.appendAudioSampleBuffer(buffer)
-        lock.unlock()
     }
 
     func append(_ buffer: AVAudioPCMBuffer) {
@@ -170,6 +167,128 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     }
 }
 
+/// 把电脑声音和麦克风混成一路 16 kHz 单声道，交给同一个识别器：同一个 App 里同时开两个识别任务会互相顶掉
+/// （2026-12-19 实测，两路轮流报 1110 “No speech detected”，不到 1 秒就停）。
+/// 每 100 毫秒按时出一段；每一路先攒 200 毫秒再开始用，吸收送来的快慢不均；积压超过 1 秒就丢掉旧的。
+/// 顺便记下每一路的音量，用来判断一句话是谁说的。
+final class AudioMixer: @unchecked Sendable {
+    static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    /// 100 毫秒一段；先攒 200 毫秒（麦克风一次送来约 128 毫秒，攒少了常常接不上）；最多积压 1 秒
+    private static let chunk = 1_600, cushion = 3_200, backlog = 16_000
+
+    /// 一路声音：待混的样本、是否已攒够、这一句的音量、格式转换器
+    private final class Lane {
+        var samples: [Float] = []
+        var primed = false
+        var energy = 0.0
+        var converter: AVAudioConverter?
+    }
+
+    private let lock = NSLock()
+    private var lanes: [MeetingSpeaker: Lane] = [:]
+    private let queue = DispatchQueue(label: "fanyi.meeting.mixer")
+    private var timer: DispatchSourceTimer?
+    private let output: (AVAudioPCMBuffer) -> Void
+
+    init(output: @escaping (AVAudioPCMBuffer) -> Void) {
+        self.output = output
+    }
+
+    func start() {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + .milliseconds(100), repeating: .milliseconds(100), leeway: .milliseconds(10))
+        timer.setEventHandler { [weak self] in self?.emit() }
+        timer.resume()
+        self.timer = timer
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    func add(_ sampleBuffer: CMSampleBuffer, from speaker: MeetingSpeaker) {
+        guard let description = sampleBuffer.formatDescription else { return }
+        let format = AVAudioFormat(cmAudioFormatDescription: description)
+        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sampleBuffer))
+        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return }
+        buffer.frameLength = frames
+        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sampleBuffer, at: 0, frameCount: Int32(frames),
+                                                           into: buffer.mutableAudioBufferList) == noErr else { return }
+        add(buffer, from: speaker)
+    }
+
+    /// 每一路只从自己的线程送进来，所以转换不用加锁，只有放进待混样本时加锁。
+    func add(_ buffer: AVAudioPCMBuffer, from speaker: MeetingSpeaker) {
+        lock.lock()
+        let lane = lanes[speaker] ?? Lane()
+        lanes[speaker] = lane
+        if lane.converter?.inputFormat != buffer.format {
+            lane.converter = AVAudioConverter(from: buffer.format, to: Self.format)
+        }
+        let converter = lane.converter
+        lock.unlock()
+
+        guard let converter else { return }
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * Self.format.sampleRate / buffer.format.sampleRate) + 64
+        guard let converted = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: capacity) else { return }
+        var fed = false
+        converter.convert(to: converted, error: nil) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true
+            status.pointee = .haveData
+            return buffer
+        }
+        guard let data = converted.floatChannelData, converted.frameLength > 0 else { return }
+
+        lock.lock()
+        lane.samples.append(contentsOf: UnsafeBufferPointer(start: data[0], count: Int(converted.frameLength)))
+        if lane.samples.count > Self.backlog { lane.samples.removeFirst(lane.samples.count - Self.backlog) }
+        lock.unlock()
+    }
+
+    /// 这一句里麦克风比电脑声音响，就算「我」说的。
+    func dominantSpeaker() -> MeetingSpeaker {
+        lock.lock()
+        defer { lock.unlock() }
+        return (lanes[.me]?.energy ?? 0) > (lanes[.others]?.energy ?? 0) ? .me : .others
+    }
+
+    /// 新的一句开始：音量从零算。
+    func resetEnergy() {
+        lock.lock()
+        for lane in lanes.values { lane.energy = 0 }
+        lock.unlock()
+    }
+
+    private func emit() {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(Self.chunk)),
+              let data = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = AVAudioFrameCount(Self.chunk)
+        data.initialize(repeating: 0, count: Self.chunk)
+        lock.lock()
+        for lane in lanes.values {
+            if !lane.primed {
+                guard lane.samples.count >= Self.cushion else { continue }
+                lane.primed = true
+            }
+            let count = min(lane.samples.count, Self.chunk)
+            var sum = 0.0
+            for i in 0..<count {
+                let sample = lane.samples[i]
+                data[i] += sample
+                sum += Double(sample * sample)
+            }
+            lane.energy += sum
+            lane.samples.removeFirst(count)
+            if count < Self.chunk { lane.primed = false }
+        }
+        lock.unlock()
+        for i in 0..<Self.chunk { data[i] = max(-1, min(1, data[i])) }
+        output(buffer)
+    }
+}
+
 /// 录自己的麦克风。
 final class MicrophoneCapture {
     private let engine = AVAudioEngine()
@@ -207,7 +326,8 @@ final class MeetingCaptions {
     private(set) var starting = false
     private(set) var segments: [MeetingSegment] = []
     /// 正在说、还没说完的一句
-    private(set) var live: [MeetingSpeaker: String] = [:]
+    private(set) var liveText = ""
+    private(set) var liveSpeaker = MeetingSpeaker.others
     private(set) var startedAt: Date?
     private(set) var endedAt: Date?
     var summary = ""
@@ -215,9 +335,11 @@ final class MeetingCaptions {
     var status: String?
     private(set) var savedFile: URL?
 
-    @ObservationIgnored private var transcribers: [MeetingSpeaker: LiveTranscriber] = [:]
-    @ObservationIgnored private var lastChange: [MeetingSpeaker: Date] = [:]
-    @ObservationIgnored private var sentenceStart: [MeetingSpeaker: Date] = [:]
+    /// 只用一个识别器：两路声音先混成一路（见 AudioMixer）
+    @ObservationIgnored private var transcriber: LiveTranscriber?
+    @ObservationIgnored private var mixer: AudioMixer?
+    @ObservationIgnored private var lastChange: Date?
+    @ObservationIgnored private var sentenceStart: Date?
     @ObservationIgnored private var failures: [Date] = []
     @ObservationIgnored private var capture: SystemAudioCapture?
     @ObservationIgnored private var mic: MicrophoneCapture?
@@ -250,19 +372,23 @@ final class MeetingCaptions {
             return
         }
         let locale = Locale(identifier: Self.language.rawValue)
-        guard let others = LiveTranscriber(locale: locale), others.isAvailable else {
+        guard let transcriber = LiveTranscriber(locale: locale), transcriber.isAvailable else {
             fail("这台 Mac 现在不能识别\(Self.language.title)（可能需要联网，或在 系统设置 → 键盘 → 听写 里下载这种语言）")
             return
         }
         segments = []
-        live = [:]
+        liveText = ""
         summary = ""
         status = nil
         savedFile = nil
         failures = []
         endedAt = nil
-        setUp(others, as: .others)
-        let capture = SystemAudioCapture { [weak others] buffer in others?.append(buffer) }
+        setUp(transcriber)
+        self.transcriber = transcriber
+        let mixer = AudioMixer { [weak transcriber] buffer in transcriber?.append(buffer) }
+        self.mixer = mixer
+        mixer.start()
+        let capture = SystemAudioCapture { [weak mixer] buffer in mixer?.add(buffer, from: .others) }
         capture.onStop = { [weak self] message in
             guard let self, self.running else { return }
             self.status = "录音停止了：\(message)"
@@ -271,23 +397,19 @@ final class MeetingCaptions {
         do {
             try await capture.start()
         } catch {
-            others.stop()
-            transcribers = [:]
+            stopAudio()
             fail("没能开始录电脑的声音：\(error.localizedDescription)")
             return
         }
         self.capture = capture
 
         if Self.includeMic {
-            if await AVCaptureDevice.requestAccess(for: .audio), let me = LiveTranscriber(locale: locale) {
-                setUp(me, as: .me)
+            if await AVCaptureDevice.requestAccess(for: .audio) {
                 let mic = MicrophoneCapture()
                 do {
-                    try mic.start { [weak me] buffer in me?.append(buffer) }
+                    try mic.start { [weak mixer] buffer in mixer?.add(buffer, from: .me) }
                     self.mic = mic
                 } catch {
-                    me.stop()
-                    transcribers[.me] = nil
                     status = "麦克风没打开（\(error.localizedDescription)），只显示对方的话"
                 }
             } else {
@@ -298,7 +420,7 @@ final class MeetingCaptions {
         running = true
         startedAt = Date()
         MeetingPanelController.shared.show()
-        let onDevice = others.onDevice ? "在本机识别" : "识别会用到苹果的服务器"
+        let onDevice = transcriber.onDevice ? "在本机识别" : "识别会用到苹果的服务器"
         Toast.shared.show("会议字幕已开始（\(Self.language.title)，\(onDevice)）。再按一次快捷键结束", seconds: 4)
         ticker = Task { [weak self] in
             while !Task.isCancelled {
@@ -308,17 +430,18 @@ final class MeetingCaptions {
         }
     }
 
-    private func setUp(_ transcriber: LiveTranscriber, as speaker: MeetingSpeaker) {
+    private func setUp(_ transcriber: LiveTranscriber) {
         transcriber.onText = { [weak self, weak transcriber] text, generation in
             guard let self, let transcriber, generation == transcriber.generation else { return }
-            if self.live[speaker, default: ""].isEmpty { self.sentenceStart[speaker] = Date() }
-            self.live[speaker] = text
-            self.lastChange[speaker] = Date()
+            if self.liveText.isEmpty { self.sentenceStart = Date() }
+            self.liveText = text
+            self.liveSpeaker = self.mixer?.dominantSpeaker() ?? .others
+            self.lastChange = Date()
         }
         transcriber.onEnded = { [weak self, weak transcriber] message, generation in
             guard let self, self.running, let transcriber, generation == transcriber.generation else { return }
             // 识别器认为这一句说完了，或者一直没人说话报错结束：把已经识别的留下，开始下一句。短时间内反复出错就停
-            self.commit(speaker, restart: true)
+            self.commit(restart: true)
             guard let message else { return }
             let now = Date()
             self.failures = self.failures.filter { now.timeIntervalSince($0) < 15 } + [now]
@@ -328,27 +451,25 @@ final class MeetingCaptions {
                 self.stop()
             }
         }
-        transcribers[speaker] = transcriber
         transcriber.next()
     }
 
     private func tick() {
-        guard running else { return }
+        guard running, !liveText.isEmpty else { return }
         let now = Date()
-        for speaker in [MeetingSpeaker.others, .me] {
-            guard let text = live[speaker], !text.isEmpty else { continue }
-            let paused = now.timeIntervalSince(lastChange[speaker] ?? now) >= Self.pause
-            let tooLong = now.timeIntervalSince(sentenceStart[speaker] ?? now) >= Self.maxSentence
-            if paused || tooLong { commit(speaker) }
-        }
+        let paused = now.timeIntervalSince(lastChange ?? now) >= Self.pause
+        let tooLong = now.timeIntervalSince(sentenceStart ?? now) >= Self.maxSentence
+        if paused || tooLong { commit() }
     }
 
     /// 这一句说完了：放进记录、开始下一句、送去翻译。
-    private func commit(_ speaker: MeetingSpeaker, restart: Bool = true) {
-        let text = (live[speaker] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        live[speaker] = ""
-        sentenceStart[speaker] = nil
-        if running && restart { transcribers[speaker]?.next() }
+    private func commit(restart: Bool = true) {
+        let text = liveText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let speaker = mixer?.dominantSpeaker() ?? .others
+        mixer?.resetEnergy()
+        liveText = ""
+        sentenceStart = nil
+        if running && restart { transcriber?.next() }
         guard !text.isEmpty else { return }
         let segment = MeetingSegment(time: Date(), speaker: speaker, original: text, translating: true)
         segments.append(segment)
@@ -385,14 +506,12 @@ final class MeetingCaptions {
 
     func stop() {
         guard running else { return }
-        commit(.others, restart: false)
-        commit(.me, restart: false)
+        commit(restart: false)
         running = false
         endedAt = Date()
         ticker?.cancel()
         ticker = nil
-        for transcriber in transcribers.values { transcriber.stop() }
-        transcribers = [:]
+        stopAudio()
         mic?.stop()
         mic = nil
         let capture = self.capture
@@ -406,6 +525,13 @@ final class MeetingCaptions {
             self?.save()
         }
         Windows.showMeeting()
+    }
+
+    private func stopAudio() {
+        mixer?.stop()
+        mixer = nil
+        transcriber?.stop()
+        transcriber = nil
     }
 
     private func fail(_ message: String) {
@@ -509,12 +635,10 @@ private struct CaptionView: View {
                 line(segment.speaker, original: segment.original,
                      translation: segment.translation.isEmpty && segment.translating ? "…" : segment.translation, faded: true)
             }
-            ForEach([MeetingSpeaker.others, .me], id: \.self) { speaker in
-                if let text = meeting.live[speaker], !text.isEmpty {
-                    line(speaker, original: text, translation: nil, faded: false)
-                }
+            if !meeting.liveText.isEmpty {
+                line(meeting.liveSpeaker, original: meeting.liveText, translation: nil, faded: false)
             }
-            if meeting.segments.isEmpty && meeting.live.values.allSatisfy(\.isEmpty) {
+            if meeting.segments.isEmpty && meeting.liveText.isEmpty {
                 Text("正在听…（会议里有人说话时这里显示双语字幕）")
                     .style(Theme.body, .white.opacity(0.7))
             }
