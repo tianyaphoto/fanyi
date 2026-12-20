@@ -3,6 +3,24 @@
     <channel>
         <title>Fanyi</title>
         <item>
+            <title>2.5</title>
+            <pubDate>Sun, 20 Dec 2026 15:47:22 +0800</pubDate>
+            <link>https://tianyaphoto.github.io/fanyi/</link>
+            <sparkle:version>19</sparkle:version>
+            <sparkle:shortVersionString>2.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>翻译神器 2.5</h3>
+<ul>
+  <li><b>会议字幕修好了</b>：勾上「也听我的麦克风」后，字幕不到一秒就报「识别反复出错」停掉的问题已修复。现在电脑声音和麦克风合成一路识别，每句按哪边声音更响标成「我」或「对方」。</li>
+  <li><b>翻译缓存</b>：同一段话再翻一次，直接给出上次的结果，不再等模型，也不再花调用费。「重新翻译」照旧请求新结果；改写和回复助手不走缓存。缓存只在内存里，退出就清空。</li>
+  <li><b>出字更快</b>：按下快捷键时就先连上翻译服务，第一次请求少等一次握手；同一段还在翻译时再按一次，不会重复请求；用 Claude 时，每次都一样的提示交给服务端缓存，首字更快、也更省钱。</li>
+  <li><b>流式输出更顺</b>：长译文边出边显示时，本地整理快了约 30 倍。</li>
+  <li><b>生词本和查词历史更快</b>：收藏、查询和打开窗口时不再逐条比对，记录多了也不卡；查词历史改在后台保存。</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.5/Fanyi.zip" length="4326514" type="application/octet-stream" sparkle:edSignature="UoPUXPvY0QSVWk9Z426WHjOXFynEzuHuU2uV+aNaNHd5iu9a4GqTaH7o/fsjNJ5FrgmnDNrzWxNyQmbwZgvkDw=="/>
+        </item>
+        <item>
             <title>2.4</title>
             <pubDate>Sat, 19 Dec 2026 09:39:18 +0800</pubDate>
             <link>https://tianyaphoto.github.io/fanyi/</link>
@@ -36,21 +54,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.3/Fanyi.zip" length="3525760" type="application/octet-stream" sparkle:edSignature="GpXeV2uvg+ZdDlL/dYgLzvPWGn8tvFuF8lt1+ibkO1h+192BU9WHT5tsQe929i57MQdh2Jf53e1Ziu4qZMZKBA=="/>
-        </item>
-        <item>
-            <title>2.2.1</title>
-            <pubDate>Wed, 16 Dec 2026 13:29:29 +0800</pubDate>
-            <link>https://tianyaphoto.github.io/fanyi/</link>
-            <sparkle:version>16</sparkle:version>
-            <sparkle:shortVersionString>2.2.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h3>翻译神器 2.2.1</h3>
-<ul>
-  <li><b>修复输入框不能粘贴</b>：设置、翻译浮窗、剪贴板历史搜索框里能打字，但 ⌘V 粘贴、⌘C 拷贝、⌘A 全选、⌘Z 撤销没反应（2.1 起的问题），这次修好了。</li>
-  <li><b>窗口快捷键恢复</b>：⌘W 关闭窗口、⌘F 跳到搜索框、⌘, 打开设置又能用了。</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/tianyaphoto/fanyi/releases/download/v2.2.1/Fanyi.zip" length="3437438" type="application/octet-stream" sparkle:edSignature="Tlrrg1YPwHZ0wIxhuqzgbjDY2s3xfTVFpUyqmmXQu4ceBxjQcpoG3WsGIz+0yE0lmkIsKYODH9y7BXW8uhErDw=="/>
         </item>
     </channel>
 </rss>
