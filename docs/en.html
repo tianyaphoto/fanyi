@@ -3,383 +3,165 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fanyi: one shortcut, natural English in place</title>
-<meta property="og:image" content="https://tianyaphoto.github.io/fanyi/assets/app-icon.png">
-<meta name="description" content="For people who work in English as a second language: press one shortcut in any text field and your Chinese or rough English is replaced in place with natural English. Select text to translate when reading. Bring your own model. macOS, free and open source.">
+<title>Fanyi — press once, natural English in place</title>
+<meta property="og:image" content="https://tianyaphoto.github.io/fanyi/assets/fanyi-film-poster.jpg">
+<meta name="description" content="For Chinese speakers who work in English: press one shortcut in any text field to turn Chinese or rough English into natural English, and select text to translate while reading. Uses your own model and glossary. macOS, free and open source.">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/app-icon-256.png">
-<style>
-:root {
-  --bg: #fbfbfd;
-  --surface: #ffffff;
-  --surface-2: #f2f3f7;
-  --text: #1d1d1f;
-  --muted: #5f6370;
-  --faint: #8a8f9c;
-  --line: #e3e5eb;
-  --accent: #2f6fed;
-  --accent-text: #ffffff;
-  --accent-soft: #e8efff;
-  --warn-soft: #fff6e5;
-  --warn-line: #f1d6a0;
-  --shadow: 0 18px 50px rgba(20, 30, 60, .14);
-  --del: #c0392b;
-  --ins: #1a7f43;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111214;
-    --surface: #1a1b1e;
-    --surface-2: #222429;
-    --text: #f2f3f5;
-    --muted: #a6abb6;
-    --faint: #7c818c;
-    --line: #2d3036;
-    --accent: #5b8cff;
-    --accent-text: #0d1220;
-    --accent-soft: #1d2740;
-    --warn-soft: #2a2416;
-    --warn-line: #5a4a24;
-    --shadow: 0 18px 50px rgba(0, 0, 0, .5);
-    --del: #ff8a7a;
-    --ins: #6fd28f;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #111214; --surface: #1a1b1e; --surface-2: #222429; --text: #f2f3f5; --muted: #a6abb6; --faint: #7c818c;
-  --line: #2d3036; --accent: #5b8cff; --accent-text: #0d1220; --accent-soft: #1d2740; --warn-soft: #2a2416;
-  --warn-line: #5a4a24; --shadow: 0 18px 50px rgba(0, 0, 0, .5); --del: #ff8a7a; --ins: #6fd28f; color-scheme: dark;
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 16px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-}
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-.wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
-code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
-pre { margin: 0; overflow-x: auto; }
-pre code { display: block; padding: 12px 14px; white-space: pre; }
-
-header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); }
-.brand:hover { text-decoration: none; }
-.logo { width: 34px; height: 34px; display: block; }
-.hero-icon { width: 80px; height: 80px; display: block; margin: 0 auto 14px; }
-.top nav { display: flex; gap: 20px; font-size: 14px; }
-.top nav a { color: var(--muted); }
-
-.hero { text-align: center; padding: 36px 0 56px; }
-.hero h1 { font-size: 44px; line-height: 1.2; margin: 0 0 16px; letter-spacing: -.01em; }
-.hero p.lead { font-size: 18px; color: var(--muted); margin: 0 auto 28px; max-width: 700px; }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
-.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 10px; font-weight: 600; font-size: 16px; }
-.btn:hover { text-decoration: none; }
-.btn-primary { background: var(--accent); color: var(--accent-text); }
-.btn-primary:hover { filter: brightness(1.07); }
-.btn-ghost { border: 1px solid var(--line); color: var(--text); background: var(--surface); }
-.meta { margin-top: 14px; font-size: 13px; color: var(--faint); }
-
-section { padding: 56px 0; border-top: 1px solid var(--line); }
-section h2 { font-size: 28px; margin: 0 0 8px; }
-section p.sub { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
-
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 16px; }
-.card h3 { margin: 0 0 6px; font-size: 16px; }
-.card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
-.kbd { font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; background: var(--surface-2); color: var(--text); }
-
-.scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.scene { padding: 14px 16px; border-radius: 10px; background: var(--surface-2); }
-.scene b { display: block; margin-bottom: 2px; }
-.scene span { font-size: 13px; color: var(--muted); }
-
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
-ul.clean { margin: 0; padding-left: 20px; color: var(--muted); }
-ul.clean li { margin: 6px 0; }
-ul.clean b { color: var(--text); font-weight: 600; }
-
-.steps { counter-reset: s; display: grid; gap: 14px; }
-.step { display: grid; grid-template-columns: 32px 1fr; gap: 12px; }
-.step::before { counter-increment: s; content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 600; font-size: 14px; }
-.step h3 { margin: 2px 0 4px; font-size: 16px; }
-.step p { margin: 0; color: var(--muted); font-size: 14px; }
-.note { margin-top: 20px; padding: 14px 16px; background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: 10px; font-size: 14px; color: var(--text); }
-
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--faint); font-weight: 500; }
-td:first-child { font-weight: 600; white-space: nowrap; }
-.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-
-footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--faint); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-
-/* 首屏演示：改写前 → 按快捷键 → 改写后（纯 CSS 循环，示意） */
-.demo { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; min-width: 0; }
-.demo-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: 13px; }
-.demo-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: block; }
-.demo-body { padding: 18px; display: grid; gap: 14px; }
-.demo-field { position: relative; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 12px 14px; min-height: 104px; font-size: 15px; line-height: 1.6; }
-.demo-field span { display: block; }
-.demo-field .after { position: absolute; inset: 12px 14px; opacity: 0; animation: demo-after 9s infinite; }
-.demo-field .before { animation: demo-before 9s infinite; }
-.demo-keys { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
-.demo-keys .kbd { font-size: 14px; padding: 3px 9px; animation: demo-key 9s infinite; }
-.demo-diff { border-radius: 10px; background: var(--surface-2); padding: 10px 14px; font-size: 14px; line-height: 1.7; opacity: 0; animation: demo-after 9s infinite; }
-.demo-diff del { color: var(--del); text-decoration: line-through; }
-.demo-diff ins { color: var(--ins); text-decoration: none; }
-.demo-diff small { display: block; color: var(--faint); margin-top: 6px; }
-.demo-note { color: var(--faint); font-size: 12px; margin: 10px 0 0; text-align: right; }
-@keyframes demo-before { 0%, 34% { opacity: 1; } 40%, 94% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes demo-after { 0%, 36% { opacity: 0; } 42%, 94% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes demo-key { 0%, 24% { background: var(--surface-2); color: var(--text); } 28%, 36% { background: var(--accent); color: var(--accent-text); } 42%, 100% { background: var(--surface-2); color: var(--text); } }
-@media (prefers-reduced-motion: reduce) {
-  .demo-field .before, .demo-field .after, .demo-diff, .demo-keys .kbd { animation: none; }
-  .demo-field .before { display: none; }
-  .demo-field .after { position: static; opacity: 1; }
-  .demo-diff { opacity: 1; }
-}
-
-@media (max-width: 860px) {
-  .hero { padding-top: 16px; }
-  .hero h1 { font-size: 34px; }
-  .grid, .scenes { grid-template-columns: 1fr 1fr; }
-  .two { grid-template-columns: 1fr; }
-}
-@media (max-width: 560px) {
-  .grid, .scenes { grid-template-columns: 1fr; }
-  .top nav a.hide-s { display: none; }
-  .btn { width: 100%; justify-content: center; }
-}
-
-/* 宣传片 */
-.film { position: relative; max-width: 960px; margin: 40px auto 0; border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: #0b1020; aspect-ratio: 16 / 9; }
-.film video { display: block; width: 100%; height: 100%; object-fit: cover; }
-.film-sound { position: absolute; right: 14px; top: 14px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 0; border-radius: 999px; background: rgba(10, 14, 30, .72); color: #fff; font: 600 13px/1 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.film-sound:hover { background: rgba(10, 14, 30, .9); }
-.film-sound[hidden] { display: none; }
-.film-note { margin: 10px 0 0; font-size: 13px; color: var(--faint); }
-
-/* 三件事 */
-.pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.pillar { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; color: var(--text); }
-.pillar:hover { text-decoration: none; border-color: var(--accent); }
-.pillar .tag { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--accent); text-transform: uppercase; }
-.pillar h3 { margin: 6px 0 6px; font-size: 18px; }
-.pillar p { margin: 0 0 10px; color: var(--muted); font-size: 14px; line-height: 1.65; }
-.pillar .keys { display: flex; flex-wrap: wrap; gap: 6px; }
-
-h3.sub-h { font-size: 18px; margin: 0 0 12px; }
-.two.spaced { margin-top: 40px; }
-pre.after-demo { margin-top: 20px; }
-section p.sub.fine { margin: 14px 0 0; font-size: 14px; }
-section.cta { text-align: center; }
-section.cta p.sub { margin-left: auto; margin-right: auto; }
-@media (max-width: 860px) { .pillars { grid-template-columns: 1fr; } }
-</style>
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
+<header class="top">
+  <div class="wrap">
     <a class="brand" href="en.html"><img class="logo" src="assets/favicon.png" width="30" height="30" alt="">Fanyi</a>
     <nav>
-      <a href="#write" class="hide-s">Write</a>
-      <a href="#work" class="hide-s">Replies &amp; meetings</a>
-      <a href="#read" class="hide-s">Read</a>
-      <a href="#fit" class="hide-s">Glossary &amp; scenes</a>
-      <a href="#install">Install</a>
+      <a href="#features" class="hide-s">Features</a>
+      <a href="#trust" class="hide-s">Why trust it</a>
+      <a href="#install" class="hide-s">Install</a>
       <a href="./">中文</a>
-      <a href="https://github.com/tianyaphoto/fanyi">GitHub</a>
+      <a href="https://github.com/tianyaphoto/fanyi" class="hide-s">GitHub</a>
+      <a class="btn btn-primary" href="https://fanyi-updates.pages.dev/Fanyi.zip">Download</a>
     </nav>
-  </header>
-
-  <div class="hero">
-    <img class="hero-icon" src="assets/app-icon-256.png" width="80" height="80" alt="Fanyi icon">
-    <h1>Press once.<br>Natural English, in place.</h1>
-    <p class="lead">For Chinese speakers who work in English every day: write, read, reply and follow meetings without leaving the window you are in. It uses the model you choose and follows your own glossary.</p>
-    <div class="actions">
-      <a class="btn btn-primary" href="https://fanyi-updates.pages.dev/Fanyi.zip">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-        Download for macOS
-      </a>
-      <a class="btn btn-ghost" href="https://github.com/tianyaphoto/fanyi">View source</a>
-    </div>
-    <div class="meta">Free and open source (MIT) · Notarised by Apple · macOS 14+ · Apple silicon and Intel · The app's interface is in Chinese · <a href="https://github.com/tianyaphoto/fanyi/releases">All releases</a></div>
-
-    <div class="film">
-      <video id="film" src="assets/fanyi-film.mp4" poster="assets/fanyi-film-poster.jpg" autoplay muted loop playsinline preload="metadata" controls aria-label="Fanyi product film: every feature in 1 minute 40 seconds"></video>
-      <button class="film-sound" id="film-sound" type="button">🔊 Sound on</button>
-    </div>
-    <p class="film-note">Every feature in 1:40 · Plays muted · The film is in Chinese</p>
   </div>
+</header>
+
+<div class="wrap hero">
+  <img class="hero-icon" src="assets/app-icon-256.png" width="76" height="76" alt="">
+  <h1>Press once.<br>Natural English, in place.</h1>
+  <p class="lead">For Chinese speakers who work in English every day: write, read, reply and follow meetings without leaving the window you are in. It uses the model you choose and follows your own glossary.</p>
+  <div class="actions">
+    <a class="btn btn-primary" href="https://fanyi-updates.pages.dev/Fanyi.zip"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Download for macOS</a>
+    <a class="btn btn-ghost" href="https://github.com/tianyaphoto/fanyi">View source</a>
+  </div>
+  <div class="meta">Free and open source (MIT) · Notarised by Apple · macOS 14+ · Apple silicon and Intel · The app's interface is in Chinese · <a href="https://github.com/tianyaphoto/fanyi/releases">All releases</a></div>
+  <div class="film">
+    <video id="film" src="assets/fanyi-film.mp4" poster="assets/fanyi-film-poster.jpg" autoplay muted loop playsinline preload="metadata" controls aria-label="Fanyi product film: every feature in 1 minute 40 seconds"></video>
+    <button class="film-sound" id="film-sound" type="button">🔊 Sound on</button>
+  </div>
+  <p class="film-note">Every feature in 1:40 · Plays muted · The film is in Chinese</p>
 </div>
 
-<section id="overview">
+<section id="features" class="alt">
   <div class="wrap">
-    <h2>Three jobs, one menu bar icon</h2>
-    <p class="sub">It lives in the menu bar — no switching windows, no pasting into a web page.</p>
-    <div class="pillars">
-      <a class="pillar" href="#write"><span class="tag">Write</span><h3>One-key polish</h3><p>Chinese, mixed text or rough English becomes natural English, replaced right where you typed it.</p><div class="keys"><span class="kbd">⌃⌥⌘T</span><span class="kbd">⌃⌥⌘A</span></div></a>
-      <a class="pillar" href="#work"><span class="tag">Talk</span><h3>Replies &amp; meetings</h3><p>Understand what people want before you answer; bilingual captions in meetings and minutes when they end.</p><div class="keys"><span class="kbd">⌃⌥⌘R</span><span class="kbd">⌃⌥⌘M</span></div></a>
-      <a class="pillar" href="#read"><span class="tag">Read</span><h3>Select to translate</h3><p>Select text in any app; it explains what a word means in that sentence, and you can ask follow-ups.</p><div class="keys"><span class="kbd">⌥D</span><span class="kbd">⌥S</span><span class="kbd">⌥A</span></div></a>
+    <div class="head"><span class="eyebrow">Features</span><h2>Everywhere work makes you use English</h2><p>It lives in the menu bar — no switching windows, no pasting into a web page. Pick a job to see it.</p></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-write" aria-controls="p-write" aria-selected="true">Write</button>
+      <button role="tab" id="tab-talk" aria-controls="p-talk" aria-selected="false" tabindex="-1">Replies & meetings</button>
+      <button role="tab" id="tab-read" aria-controls="p-read" aria-selected="false" tabindex="-1">Read</button>
+      <button role="tab" id="tab-docs" aria-controls="p-docs" aria-selected="false" tabindex="-1">Documents</button>
+      <button role="tab" id="tab-fit" aria-controls="p-fit" aria-selected="false" tabindex="-1">Glossary & models</button>
+      <button role="tab" id="tab-more" aria-controls="p-more" aria-selected="false" tabindex="-1">Vocabulary & tools</button>
     </div>
-  </div>
-</section>
-
-<section id="write">
-  <div class="wrap two">
-    <div>
-      <h2>Write: one-key polish</h2>
-      <p class="sub">Write your message in the chat box or document, press <span class="kbd">⌃⌥⌘T</span>: Chinese or mixed text becomes concise, natural work English; English gets its spelling and grammar fixed. The result replaces your text — Fanyi never presses Return for you.</p>
-      <ul class="clean">
-        <li><b>Fits where you write</b>: more casual in Slack and Teams, more formal in email, technical on GitHub and Jira. It also uses your glossary, knowledge base and translation scene, and the panel shows what it used.</li>
-        <li><b>Rewrite actions</b>: press <span class="kbd">⌃⌥⌘A</span> for a menu, then a number, to turn your text into a weekly update for your boss, a Jira ticket, a prompt for an AI coding agent or a formal email. Add your own actions and prompts.</li>
-        <li><b>Learns your wording</b>: Fanyi notices the words you change after a rewrite. Change the same thing twice and it suggests a rule; accept it and later rewrites follow it. Recorded on your Mac only.</li>
-        <li><b>Undo it, see what changed</b>: undo the last rewrite from the menu. Turn on the diff panel to see what was removed and added, or try More formal / Shorter / More casual.</li>
-        <li><b>Clipboard too</b>: copy some text and press <span class="kbd">⌃⌥⌘C</span>; the rewrite is pasted into whichever field is focused.</li>
-        <li><b>Rewrites, never answers</b>: questions stay questions, requests stay requests.</li>
-        <li><b>Safe edits, right place</b>: links and code stay verbatim; British spelling by default (American optional). It checks you are still in the same field and didn't type or click meanwhile, then reads the field back to confirm.</li>
-      </ul>
-    </div>
-    <div>
-      <div class="demo" role="img" aria-label="Demo: a rough English message in a chat box is replaced in place with natural English after pressing ⌃⌥⌘T, with the changes highlighted">
-        <div class="demo-bar"><i></i><i></i><i></i><span>Chat, email, docs — any text field</span></div>
-        <div class="demo-body">
-          <div class="demo-field">
-            <span class="before">hi team, i want ask can someone help check this doc before tomorrow meeting? i am not sure the number in page 3 is right. thanks very much</span>
-            <span class="after">Hi team, could someone help check this doc before tomorrow's meeting? I'm not sure the number on page 3 is right. Thanks very much.</span>
-          </div>
-          <div class="demo-keys"><span class="kbd">⌃⌥⌘T</span><span>Press once. Replaced in place. Never sends for you.</span></div>
-          <div class="demo-diff">Hi team, <del>i want ask can</del> <ins>could</ins> someone help check this doc before <del>tomorrow</del> <ins>tomorrow's</ins> meeting? <del>i am</del> <ins>I'm</ins> not sure the number <del>in</del> <ins>on</ins> page 3 is right.<small>See what changed · Undo · More formal · Shorter · More casual</small></div>
+    <div class="panel" role="tabpanel" id="p-write" aria-labelledby="tab-write">
+      <div>
+        <p class="panel-intro">Chinese, mixed text or rough English becomes natural English, replaced right where you typed it. It never sends for you.</p>
+        <div class="feats">
+          <button class="feat" type="button" data-img="assets/shots/polish.jpg" aria-pressed="true"><b>One-key polish <span class="kbd">⌃⌥⌘T</span></b><span class="d">Write in any chat box, email or doc and press once: Chinese becomes English, English gets its spelling and grammar fixed and reads naturally, and the result replaces your text. Or copy text and press <span class="kbd">⌃⌥⌘C</span>.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/tone.jpg" aria-pressed="false"><b>Fits the place </b><span class="d">More casual in Slack and Teams, more formal in email, technical on GitHub and Jira. See what changed, undo in one click, or try More formal / Shorter / More casual.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/actions.jpg" aria-pressed="false"><b>Rewrite actions <span class="kbd">⌃⌥⌘A</span></b><span class="d">Press a number to turn your text into a weekly update, a Jira ticket, a prompt for an AI agent or a formal email. Add your own; wording you correct twice is reused from then on.</span></button>
         </div>
       </div>
-      <p class="demo-note">Illustrative animation; the rewrite is real DeepSeek output</p>
-      <pre class="after-demo"><code># You type
-你明天有空吗？想跟你对一下 Q4 的规划。
-
-# After ⌃⌥⌘T
-Are you free tomorrow? I'd like to run
-through the Q4 plan with you.</code></pre>
+      <figure class="stage"><img src="assets/shots/polish.jpg" width="1280" height="720" alt="One-key polish" fetchpriority="high"><figcaption>One-key polish</figcaption></figure>
     </div>
-  </div>
-</section>
-
-<section id="work">
-  <div class="wrap">
-    <h2>Replies and meetings</h2>
-    <p class="sub">Understand what people want from you, answer in good English, and follow meetings as they happen.</p>
-    <div class="grid">
-      <div class="card"><h3>Reply assistant</h3><p>In a Slack, Teams or email reply box, press <span class="kbd">⌃⌥⌘R</span>: it tells you in Chinese what the other person is asking, you jot your points in Chinese, and it drafts the English reply and puts it in the box. It never sends for you.</p></div>
-      <div class="card"><h3>Live meeting captions</h3><p>Press <span class="kbd">⌃⌥⌘M</span> in a meeting: the audio your Mac plays (optionally plus your microphone) is transcribed and shown as bilingual captions at the bottom of the screen. Recognition runs on your Mac when the language supports it.</p></div>
-      <div class="card"><h3>Minutes when it ends</h3><p>Press again to stop. The record is saved automatically, and one click gives you Chinese minutes: decisions, to-dos and follow-ups. It all stays on your Mac.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="read">
-  <div class="wrap">
-    <h2>Read: select to translate</h2>
-    <p class="sub">Stays out of your way. Words get pronunciation, senses and examples; sentences and paragraphs get a fluent translation; select Chinese and it goes into English.</p>
-    <div class="grid">
-      <div class="card"><h3>Select to translate</h3><p>Select text in any app, click the little icon next to the pointer, or press <span class="kbd">⌥D</span>. Works in Chrome, VS Code and Google Docs too.</p></div>
-      <div class="card"><h3>Words in context</h3><p>Looking up a word reads the sentence it came from and explains what it means right there, after the instant dictionary entry.</p></div>
-      <div class="card"><h3>Ask a follow-up</h3><p>Turn it on in Settings and the translation popup gets a question box: translate “RTO”, then ask “how is an RTO usually set?” and keep going for several turns. Off by default.</p></div>
-      <div class="card"><h3>Screenshot translation</h3><p>Press <span class="kbd">⌥S</span> and drag a box; text is recognised on your Mac and translated. Optional vision mode for tables, formulas and handwriting.</p></div>
-      <div class="card"><h3>Input translation</h3><p>Press <span class="kbd">⌥A</span>, type, press Return — like Spotlight for translation.</p></div>
-      <div class="card"><h3>Translates, never answers</h3><p>A question or instruction is translated, not answered. Output is checked and retried once if it doesn't look like a translation.</p></div>
-      <div class="card"><h3>Vocabulary book</h3><p>Save words with the sentence and document they came from; repeated lookups are flagged. Review five due words a day, or export to Anki.</p></div>
-      <div class="card"><h3>Clipboard history</h3><p>Press <span class="kbd">⌃⌥⌘V</span> for the last 10 things you copied, searchable; click one to put it back on top and paste it into the current field.</p></div>
-      <div class="card"><h3>Any two languages</h3><p>Chinese ⇄ English by default; pick any two of 16 languages instead. Tick Indonesian and Malay and they are recognised properly and translated into Chinese.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="fit">
-  <div class="wrap">
-    <h2>Fits your work: scenes, glossary, knowledge base</h2>
-    <p class="sub">The same English deserves a different translation in a design doc, a code review, a Slack thread or a contract, and your company's names should always come out the same way. Both polish and translation use these settings.</p>
-    <div class="scenes">
-      <div class="scene"><b>Document</b><span>Formal written style, headings, lists and tables kept, consistent terms. Google Docs, Notion, Word, Feishu…</span></div>
-      <div class="scene"><b>Technical</b><span>Code, commands and error messages untouched, standard industry terms. GitHub, VS Code, Terminal, docs sites…</span></div>
-      <div class="scene"><b>Academic</b><span>Rigorous academic style; citations and formulas kept; terms glossed on first use. arXiv, Google Scholar…</span></div>
-      <div class="scene"><b>Email &amp; chat</b><span>Follows the tone of the original; English replies read like a native speaker wrote them. Slack, Mail, WeChat, Teams…</span></div>
-      <div class="scene"><b>Contracts</b><span>Strictly literal, distinguishes shall / may, defined terms consistent throughout.</span></div>
-      <div class="scene"><b>General / custom</b><span>Everything else uses the general rules — or create your own scene, e.g. “insurance product docs”.</span></div>
-    </div>
-    <p class="sub fine">The scene is picked from the current app, window title and URL; switch it from the popup, tell it to remember a site, or edit each scene's rules.</p>
-
-    <div class="two spaced">
+    <div class="panel" role="tabpanel" id="p-talk" aria-labelledby="tab-talk" hidden>
       <div>
-        <h3 class="sub-h">Knowledge base &amp; glossary</h3>
-        <ul class="clean">
-          <li><b>Knowledge base</b>: add project docs, product notes or past translations (text, Markdown, PDF, Word, RTF, HTML — or whole folders). The most relevant passages are retrieved on your Mac as reference.</li>
-          <li><b>Glossary</b>: one “source = target” per line, always applied; import CSV.</li>
-          <li><b>Per scene</b>: limit a document to certain scenes.</li>
-          <li><b>Visible</b>: the popup shows “References N” — click to see what was used.</li>
-          <li><b>Local search</b>: no extra service is called; your material stays on your Mac.</li>
-        </ul>
+        <p class="panel-intro">Understand what people want before you answer; bilingual captions in meetings, minutes when they end.</p>
+        <div class="feats">
+          <button class="feat" type="button" data-img="assets/shots/reply.jpg" aria-pressed="true"><b>Reply assistant <span class="kbd">⌃⌥⌘R</span></b><span class="d">In a Slack, Teams or email reply box: it tells you in Chinese what is being asked, you jot points in Chinese, and it drafts the English reply into the box. It never sends.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/captions.jpg" aria-pressed="false"><b>Live meeting captions <span class="kbd">⌃⌥⌘M</span></b><span class="d">The audio your Mac plays (optionally plus your microphone) is transcribed and shown as bilingual captions at the bottom of the screen. Recognition runs on your Mac when it can.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/minutes.jpg" aria-pressed="false"><b>Minutes when it ends </b><span class="d">Press again to stop. The record is saved automatically, and one click gives Chinese minutes: decisions, to-dos, follow-ups. It stays on your Mac.</span></button>
+        </div>
       </div>
+      <figure class="stage"><img src="assets/shots/reply.jpg" width="1280" height="720" alt="Reply assistant" loading="lazy"><figcaption>Reply assistant</figcaption></figure>
+    </div>
+    <div class="panel" role="tabpanel" id="p-read" aria-labelledby="tab-read" hidden>
       <div>
-        <pre><code># Glossary example
-claim = 理赔
-premium = 保费
-underwriting = 核保
-canary = 灰度发布
-SLA = 服务等级协议</code></pre>
+        <p class="panel-intro">Select text in any app; words get pronunciation, senses and examples, sentences get a fluent translation.</p>
+        <div class="feats">
+          <button class="feat" type="button" data-img="assets/shots/context.jpg" aria-pressed="true"><b>Select to translate, in context <span class="kbd">⌥D</span></b><span class="d">Click the little icon or press the shortcut. It reads the surrounding sentence and first tells you what the word means right there. Works in Chrome, VS Code and Google Docs.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/followup.jpg" aria-pressed="false"><b>Ask a follow-up </b><span class="d">Turn it on and the popup gets a question box: translate “RTO”, then ask “how is an RTO usually set?” and keep going. Off by default.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/screenshot.jpg" aria-pressed="false"><b>Screenshot translation <span class="kbd">⌥S</span></b><span class="d">Drag a box; text is recognised on your Mac and translated. Vision mode helps with tables, formulas and handwriting. Press <span class="kbd">⌥A</span> to type and translate.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/languages.jpg" aria-pressed="false"><b>16 languages </b><span class="d">Chinese ⇄ English by default, or any two of 16. Indonesian and Malay are recognised properly. Questions and instructions are translated, never answered.</span></button>
+        </div>
       </div>
+      <figure class="stage"><img src="assets/shots/context.jpg" width="1280" height="720" alt="Select to translate, in context" loading="lazy"><figcaption>Select to translate, in context</figcaption></figure>
+    </div>
+    <div class="panel" role="tabpanel" id="p-docs" aria-labelledby="tab-docs" hidden>
+      <div>
+        <p class="panel-intro">Translate a whole PDF, Word or Markdown file with consistent terms.</p>
+        <div class="feats">
+          <button class="feat" type="button" data-img="assets/shots/bilingual.jpg" aria-pressed="true"><b>Side-by-side reading </b><span class="d">Long passages from Google Docs, Slides and Sheets are translated paragraph by paragraph, with the original foldable.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/document.jpg" aria-pressed="false"><b>Whole-document translation </b><span class="d">Drop a file in: key terms are fixed first, then each paragraph is translated with your glossary. Export bilingual or translation-only Markdown or Word, or run <code>fanyi doc contract.pdf</code>.</span></button>
+        </div>
+      </div>
+      <figure class="stage"><img src="assets/shots/bilingual.jpg" width="1280" height="720" alt="Side-by-side reading" loading="lazy"><figcaption>Side-by-side reading</figcaption></figure>
+    </div>
+    <div class="panel" role="tabpanel" id="p-fit" aria-labelledby="tab-fit" hidden>
+      <div>
+        <p class="panel-intro">Your company's names always come out the same way, with the model you choose.</p>
+        <div class="feats">
+          <button class="feat" type="button" data-img="assets/shots/glossary.jpg" aria-pressed="true"><b>Glossary & knowledge base </b><span class="d">One “claim = 理赔” per line, always applied; add project docs and past translations, searched on your Mac. Scenes (docs, technical, academic, chat, contracts) are picked from the app and URL.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/services.jpg" aria-pressed="false"><b>Your choice of model </b><span class="d">Claude, OpenAI, DeepSeek, Qwen, AWS Bedrock or any OpenAI-compatible service (Kimi, Zhipu, Ollama…), or <code>claude -p</code> with Claude Code. Keys stay on your Mac.</span></button>
+        </div>
+      </div>
+      <figure class="stage"><img src="assets/shots/glossary.jpg" width="1280" height="720" alt="Glossary & knowledge base" loading="lazy"><figcaption>Glossary & knowledge base</figcaption></figure>
+    </div>
+    <div class="panel" role="tabpanel" id="p-more" aria-labelledby="tab-more" hidden>
+      <div>
+        <p class="panel-intro">Keep the words you look up, and plug into the tools you already use.</p>
+        <div class="feats">
+          <button class="feat" type="button" data-img="assets/shots/vocab.jpg" aria-pressed="true"><b>Vocabulary book <span class="kbd">⌥D</span></b><span class="d">Save words with the sentence and document they came from; repeated lookups are flagged.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/review.jpg" aria-pressed="false"><b>Daily review </b><span class="d">Five due words a day, recalled from the original sentence; export to Anki.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/clipboard.jpg" aria-pressed="false"><b>Clipboard history <span class="kbd">⌃⌥⌘V</span></b><span class="d">The last 10 things you copied, searchable; click one to paste it into the current field.</span></button>
+          <button class="feat" type="button" data-img="assets/shots/cli.jpg" aria-pressed="false"><b>From right-click to the CLI </b><span class="d">Services menu, Shortcuts, fanyi:// links, PopClip, Raycast, and <code>pbpaste | fanyi polish</code> in Terminal.</span></button>
+        </div>
+      </div>
+      <figure class="stage"><img src="assets/shots/vocab.jpg" width="1280" height="720" alt="Vocabulary book" loading="lazy"><figcaption>Vocabulary book</figcaption></figure>
     </div>
   </div>
 </section>
 
-<section id="more">
+<section id="trust">
   <div class="wrap">
-    <h2>Long documents and automation</h2>
-    <p class="sub">Translate a whole document in one go, and let other tools and scripts use your glossary.</p>
-    <div class="grid">
-      <div class="card"><h3>Whole-document translation</h3><p>Drop in a PDF, Word or Markdown file. Fanyi first fixes one translation for each key term, then translates paragraph by paragraph with your glossary. Export bilingual or translation-only Markdown or Word.</p></div>
-      <div class="card"><h3>Services and Shortcuts</h3><p>Translate or polish from right-click → Services, two actions in the Shortcuts app, fanyi:// links, and PopClip and Raycast setups.</p></div>
-      <div class="card"><h3>Command line</h3><p><code>fanyi text</code>, <code>pbpaste | fanyi polish</code> or <code>fanyi doc contract.pdf</code> in Terminal and in your scripts.</p></div>
+    <div class="head"><span class="eyebrow">Why trust it</span><h2>Free, open source, and your data stays yours</h2></div>
+    <div class="cards">
+      <div class="card"><div class="ic" aria-hidden="true">🔓</div><h3>Free and open source</h3><p>MIT licensed, all the code is on GitHub. Notarised by Apple, so it opens with a double-click.</p></div>
+      <div class="card"><div class="ic" aria-hidden="true">🔑</div><h3>Your own model</h3><p>Use your own API key or Claude Code. Keys are stored on your Mac and never pass through a middleman.</p></div>
+      <div class="card"><div class="ic" aria-hidden="true">💻</div><h3>Data stays on your Mac</h3><p>Vocabulary, history and knowledge base live on your Mac; text goes only to the service you chose.</p></div>
     </div>
   </div>
 </section>
 
-<section id="install">
-  <div class="wrap two">
-    <div>
-      <h2>Install</h2>
-      <p class="sub">With Homebrew: <code>brew install --cask tianyaphoto/tap/fanyi</code> — or download, unzip, drag into Applications, double-click.</p>
-      <div class="steps">
-        <div class="step"><div><h3>Download and unzip</h3><p><a href="https://fanyi-updates.pages.dev/Fanyi.zip">Download Fanyi.zip</a>, unzip it and drag Fanyi.app into Applications.</p></div></div>
-        <div class="step"><div><h3>Open</h3><p>It is notarised by Apple, so it opens with a double-click. Look for the speech-bubble icon in the menu bar.</p></div></div>
-        <div class="step"><div><h3>Pick a service</h3><p>Settings open on first launch. Choose a translation service and paste its API key and a model name (DeepSeek defaults to deepseek-flash) — or use <code>claude -p</code> with Claude Code, no key needed.</p></div></div>
-        <div class="step"><div><h3>Grant permissions</h3><p>Accessibility for select-to-translate and one-key polish; Screen Recording for screenshot translation and meeting captions, plus Speech Recognition for meeting captions. The settings window links to each.</p></div></div>
+<section id="install" class="alt">
+  <div class="wrap">
+    <div class="head"><span class="eyebrow">Install</span><h2>Ready in a minute</h2></div>
+    <div class="install">
+      <div class="box">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-i-dl" aria-controls="p-i-dl" aria-selected="true">Download</button>
+          <button role="tab" id="tab-i-brew" aria-controls="p-i-brew" aria-selected="false" tabindex="-1">Homebrew</button>
+          <button role="tab" id="tab-i-build" aria-controls="p-i-build" aria-selected="false" tabindex="-1">Build it</button>
+        </div>
+        <div role="tabpanel" id="p-i-dl" aria-labelledby="tab-i-dl"><ol class="steps"><li><div><h3>Download and unzip</h3><p><a href="https://fanyi-updates.pages.dev/Fanyi.zip">Download Fanyi.zip</a>, unzip it and drag Fanyi.app into Applications.</p></div></li><li><div><h3>Open</h3><p>Notarised by Apple, so it opens with a double-click. It lives in the menu bar.</p></div></li></ol></div>
+        <div role="tabpanel" id="p-i-brew" aria-labelledby="tab-i-brew" hidden><pre><code>brew install --cask tianyaphoto/tap/fanyi</code></pre><p class="n">Update with <code>brew upgrade</code>; the app also updates itself.</p></div>
+        <div role="tabpanel" id="p-i-build" aria-labelledby="tab-i-build" hidden><pre><code>brew install xcodegen
+git clone https://github.com/tianyaphoto/fanyi.git
+cd fanyi && ./build.sh install</code></pre></div>
+        <h3>First launch</h3>
+        <ol class="steps"><li><div><h3>Pick a service</h3><p>Settings open automatically. Choose a service and paste its API key and a model name (DeepSeek defaults to deepseek-flash) — or use <code>claude -p</code> with Claude Code, no key needed.</p></div></li><li><div><h3>Grant permissions</h3><p>Accessibility for select-to-translate and polish; Screen Recording for screenshots and meeting captions, plus Speech Recognition for captions. Settings → General links to each.</p></div></li></ol>
       </div>
-      <div class="note">Build it yourself: <code>brew install xcodegen</code>, clone the repo, run <code>./build.sh install</code>.</div>
-    </div>
-    <div>
-      <h2>Translation services</h2>
-      <p class="sub">Keys, endpoints and models are saved per service and stay on your Mac.</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Service</th><th>Notes</th></tr></thead>
-          <tbody>
-            <tr><td>Claude API</td><td>API key and model name</td></tr>
-            <tr><td>AWS Bedrock</td><td>Claude via Bedrock</td></tr>
-            <tr><td>Bedrock gateway</td><td>Corporate gateway or proxy, x-api-key or Bearer, extra headers</td></tr>
-            <tr><td>OpenAI API</td><td>Chat Completions; enter a model name</td></tr>
-            <tr><td>DeepSeek</td><td>Pick a model from the list, deepseek-flash by default; no vision</td></tr>
-            <tr><td>Qwen</td><td>Alibaba Cloud Model Studio; enter a model name</td></tr>
-            <tr><td>Custom</td><td>Any OpenAI-compatible service: Kimi, Zhipu, OpenRouter, local Ollama…</td></tr>
-            <tr><td>claude -p</td><td>Claude Code on your Mac, uses your Claude plan</td></tr>
-          </tbody>
-        </table>
+      <div class="box">
+        <h3>Supported services</h3>
+        <table><tbody>
+          <tr><td>Claude API</td><td>API key and model name</td></tr>
+          <tr><td>AWS Bedrock</td><td>Claude via Bedrock</td></tr>
+          <tr><td>Bedrock gateway</td><td>Corporate gateway or proxy, x-api-key or Bearer</td></tr>
+          <tr><td>OpenAI API</td><td>Enter a model name</td></tr>
+          <tr><td>DeepSeek</td><td>Pick from the list, deepseek-flash by default; no vision</td></tr>
+          <tr><td>Qwen</td><td>Alibaba Cloud Model Studio; enter a model name</td></tr>
+          <tr><td>Custom</td><td>Any OpenAI-compatible service: Kimi, Zhipu, OpenRouter, Ollama</td></tr>
+          <tr><td>claude -p</td><td>Claude Code on your Mac, uses your Claude plan</td></tr>
+        </tbody></table>
       </div>
     </div>
   </div>
@@ -387,38 +169,35 @@ SLA = 服务等级协议</code></pre>
 
 <section id="privacy">
   <div class="wrap">
-    <h2>Privacy</h2>
-    <p class="sub">Your data stays on your Mac. What leaves it is the text you ask to translate, and anonymous counts with no content.</p>
-    <ul class="clean">
-      <li><b>Kept on your Mac</b>: vocabulary, history, knowledge base and API keys (keys in a plaintext file readable only by your account).</li>
-      <li><b>Sent only to your service</b>: the text you translate or polish, the surrounding sentence and any retrieved reference passages and glossary hits go to the service you chose — nowhere else. Polish keeps your original and the result in memory only.</li>
-      <li><b>Update check</b>: the daily check sends the app version, used only to count active Macs per version. No IP is stored (just an anonymous fingerprint that rotates monthly and cannot be reversed), no translation content. Turn off automatic checks to stop it.</li>
-      <li><b>Anonymous usage and crash reports</b>: at most one usage report a day (date, version, macOS major version, which kind of service, how many translations and polishes succeeded or failed, how many of the last 7 days it was used), and after a crash one report on next launch (version, macOS version, exception type, where it failed). Neither includes your text, results, API keys, file paths or any device identifier; no IP is stored, only a rough country. Turn both off in Settings → General → Privacy.</li>
-      <li><b>This page</b>: opening it or clicking Download records which page, which site you came from and a rough country (only a fingerprint that rotates daily, no IP).</li>
-    </ul>
+    <div class="head"><span class="eyebrow">Privacy</span><h2>Exactly what leaves your Mac</h2></div>
+    <div class="faq">
+      <details><summary>What stays on my Mac?</summary><p>Vocabulary, history, knowledge base and API keys (keys in a plaintext file readable only by your account).</p></details>
+      <details><summary>What is sent when I translate?</summary><p>The text you translate or polish, the surrounding sentence and any retrieved reference passages and glossary hits go to the service you chose — nowhere else. Polish keeps your original and the result in memory only.</p></details>
+      <details><summary>What does the update check send?</summary><p>The app version, used only to count active Macs per version. No IP is stored (just an anonymous fingerprint that rotates monthly and cannot be reversed), no translation content. Turn off automatic checks to stop it.</p></details>
+      <details><summary>Are there usage and crash reports?</summary><p>At most one anonymous usage report a day (date, version, macOS major version, which kind of service, how many translations and polishes succeeded or failed, how many of the last 7 days it was used), and after a crash one report on next launch (version, macOS version, exception type, where it failed). Neither includes your text, results, API keys, file paths or any device identifier; no IP is stored, only a rough country. Turn both off in Settings → General → Privacy.</p></details>
+      <details><summary>What does this page record?</summary><p>Opening it or clicking Download records which page, which site you came from and a rough country (only a fingerprint that rotates daily, no IP).</p></details>
+    </div>
   </div>
 </section>
 
-<section class="cta">
+<section class="cta alt">
   <div class="wrap">
     <h2>Write it, press once, send good English</h2>
-    <p class="sub">Free and open source, with the model you choose.</p>
+    <p>Free and open source, with the model you choose.</p>
     <div class="actions">
-      <a class="btn btn-primary" href="https://fanyi-updates.pages.dev/Fanyi.zip">Download for macOS</a>
+      <a class="btn btn-primary" href="https://fanyi-updates.pages.dev/Fanyi.zip"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Download for macOS</a>
       <a class="btn btn-ghost" href="https://github.com/tianyaphoto/fanyi">View source</a>
     </div>
   </div>
 </section>
 
-<div class="wrap">
-  <footer>
+<footer>
+  <div class="wrap">
     <span>Fanyi · MIT License</span>
     <span><a href="https://github.com/tianyaphoto/fanyi">GitHub</a> · <a href="https://github.com/tianyaphoto/fanyi/issues">Report an issue</a> · <a href="./">中文</a></span>
-  </footer>
-</div>
-<script src="assets/film.js"></script>
-<script>
-try{navigator.sendBeacon('https://fanyi-updates.pages.dev/api/visit',JSON.stringify({page:'en',ref:document.referrer?new URL(document.referrer).hostname:''}))}catch(e){}
-</script>
+  </div>
+</footer>
+<script src="assets/site.js"></script>
+<script>try{navigator.sendBeacon('https://fanyi-updates.pages.dev/api/visit',JSON.stringify({page:'en',ref:document.referrer?new URL(document.referrer).hostname:''}))}catch(e){}</script>
 </body>
 </html>
